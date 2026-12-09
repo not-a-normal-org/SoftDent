@@ -23,6 +23,13 @@ export async function getPatientFormLists(): Promise<PatientFormLists> {
   };
 }
 
+/** Every doctor, for the "operating doctor" pickers. Inactive ones stay, so an old
+ *  line still shows who did it. */
+export async function doctorList(): Promise<{ id: number; name: string }[]> {
+  const ds = await prisma.doctor.findMany({ include: { person: true }, orderBy: { id: "asc" } });
+  return ds.map((d) => ({ id: d.id, name: d.person.fullName }));
+}
+
 /**
  * The address box's suggestions: the clinic's own list (AddressPreset — the legacy
  * app's common addresses, plus every address typed since), never an outside service.

@@ -9,7 +9,7 @@ import PatientSms from "@/components/PatientSms";
 import Timeline from "@/components/Timeline";
 import { addConnection, deleteConnection, addHealthRecord, deleteHealthRecord } from "@/lib/actions/patient-extras";
 import { listSmsTemplates, recentSmsForPatient, normalisePhone, smsValuesForPatient } from "@/lib/sms";
-import { procedureList } from "@/lib/lookups";
+import { doctorList, procedureList } from "@/lib/lookups";
 import { canonicalCaseStatus } from "@/lib/case-constants";
 
 export default async function PatientProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,11 +20,12 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
   const data = await getPatientProfile(pid);
   if (!data) notFound();
 
-  const [smsTemplates, smsLog, sms, procedures] = await Promise.all([
+  const [smsTemplates, smsLog, sms, procedures, doctors] = await Promise.all([
     listSmsTemplates(),
     recentSmsForPatient(pid),
     smsValuesForPatient(pid),
     procedureList(),
+    doctorList(),
   ]);
 
   const { patient: p, cases, prescriptions, events, teeth, billing, connections, healthRecords } = data;
@@ -107,10 +108,13 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
         teeth={teeth}
         cases={cases.map((c) => ({ id: c.id, name: c.name, status: canonicalCaseStatus(c.status) }))}
         procedures={procedures}
+        doctors={doctors}
+        consultantId={p.consultantDoctorId}
       />
 
       {/* full width — the billing table carries eight columns plus an entry row */}
-      <PatientBilling patientId={p.id} cases={cases} lifetimeDiscount={p.lifetimeDiscount} />
+      <PatientBilling patientId={p.id} cases={cases} lifetimeDiscount={p.lifetimeDiscount}
+        doctors={doctors} consultantId={p.consultantDoctorId} />
 
       <PatientSms
         patientId={p.id}

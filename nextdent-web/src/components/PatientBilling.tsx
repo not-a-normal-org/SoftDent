@@ -33,7 +33,10 @@ export type BillingLine = {
   // ৳1,000 on day one and ৳2,000 on day two. Each instalment is its own Payment row;
   // amountPaid is their running total.
   payments: BillingPayment[];
+  /** who did the work; the patient's consultant unless someone else was picked */
+  operatingDoctorId: number | null;
 };
+export type BillingDoctor = { id: number; name: string };
 export type BillingCase = {
   id: number;
   name: string | null;
@@ -56,6 +59,35 @@ const dueTone = (n: number) =>
     : n < 0
       ? "text-emerald-600 dark:text-emerald-400"
       : "text-slate-400 dark:text-slate-500";
+
+/**
+ * The operating doctor for one procedure. It opens on the patient's consultant — the
+ * clinic's default — and can be changed to whoever actually operated.
+ */
+function DoctorSelect({
+  doctors, consultantId, form, value, onChange, defaultValue,
+}: {
+  doctors: BillingDoctor[];
+  consultantId: number | null;
+  form: string;
+  value?: string;
+  onChange?: (v: string) => void;
+  defaultValue?: string;
+}) {
+  return (
+    <select name="operatingDoctorId" form={form} value={value} defaultValue={defaultValue}
+      onChange={onChange ? (e) => onChange(e.target.value) : undefined}
+      aria-label="Operating doctor" title="Operating doctor"
+      className={`${field} mt-1 w-full text-xs`}>
+      {consultantId === null && <option value="">Operating doctor…</option>}
+      {doctors.map((d) => (
+        <option key={d.id} value={String(d.id)}>
+          {d.name}{d.id === consultantId ? " (consultant)" : ""}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** Clears the form once a submit comes back clean, so the next entry starts empty. */
 function useResetOnSave(state: InlineState, form: React.RefObject<HTMLFormElement | null>) {
@@ -98,7 +130,9 @@ function AddCase({ patientId }: { patientId: number }) {
   );
 }
 
-function AddLine({ caseId, lifetimeDiscount }: { caseId: number; lifetimeDiscount: number }) {
+function AddLine({ caseId, lifetimeDiscount, doctors, consultantId }: {
+  caseId: number; lifetimeDiscount: number; doctors: BillingDoctor[]; consultantId: number | null;
+}) {
   const [state, action, pending] = useActionState(addLineInline, initial);
   const form = useRef<HTMLFormElement>(null);
   useResetOnSave(state, form);
@@ -168,6 +202,9 @@ function AddLine({ caseId, lifetimeDiscount }: { caseId: number; lifetimeDiscoun
           <input name="treatmentName" placeholder="Procedure" form={`line-${caseId}`} className={`${field} w-full`} />
           <input name="description" placeholder="On tooth…" form={`line-${caseId}`}
             aria-label="Tooth or detail" className={`${field} mt-1 w-full text-xs`} />
+          {/* uncontrolled, so the form's reset after a save puts it back on the consultant */}
+          <DoctorSelect doctors={doctors} consultantId={consultantId} form={`line-${caseId}`}
+            defaultValue={consultantId === null ? "" : String(consultantId)} />
         </td>
         <td className="px-3 py-2">
           <input type="number" name="totalAmount" min="0" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} form={`line-${caseId}`} className={`${field} w-24 text-right`} />
@@ -271,7 +308,10 @@ function PayCell({ line }: { line: BillingLine }) {
  * over it would silently separate the ledger from the receipts that justify it;
  * payments stay under the + control beside it.
  */
-function LineRow({ line, children, lastInPlannedCase = false }: { line: BillingLine; children: React.ReactNode; lastInPlannedCase?: boolean }) {
+function LineRow({ line, children, lastInPlannedCase = false, doctors, consultantId }: {
+  line: BillingLine; children: React.ReactNode; lastInPlannedCase?: boolean;
+  doctors: BillingDoctor[]; consultantId: number | null;
+}) {
   const [state, action, pending] = useActionState(updateLineInline.bind(null, line.id), initial);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(line.treatmentName ?? "");
@@ -279,6 +319,8 @@ function LineRow({ line, children, lastInPlannedCase = false }: { line: BillingL
   const [date, setDate] = useState(toDateInput(line.treatmentDate));
   const [amount, setAmount] = useState(String(line.totalAmount));
   const [discount, setDiscount] = useState(String(line.discountPercent || ""));
+  const doctorOf = (l: BillingLine) => String(l.operatingDoctorId ?? consultantId ?? "");
+  const [doctor, setDoctor] = useState(doctorOf(line));
   // 75 imported lines hold a payable their own amount and discount do not reproduce
   // — one is ৳20,000 billed against a ৳3,220 amount. Seed the box from the STORED
   // figure for those, or the editor opens showing ৳3,220 and saving a typo fix in
@@ -311,20 +353,27 @@ function LineRow({ line, children, lastInPlannedCase = false }: { line: BillingL
     setDate(toDateInput(line.treatmentDate));
     setAmount(String(line.totalAmount));
     setDiscount(String(line.discountPercent || ""));
+    setDoctor(doctorOf(line));
     setPayableInput(storedDiffers ? String(line.afterDiscountAmount) : "");
     setEditing(true);
   }
 
   if (!editing) {
     const readDue = line.afterDiscountAmount - line.amountPaid;
+    const operator = doctors.find((d) => d.id === line.operatingDoctorId)?.name;
     return (
       <>
-        <tr className="group border-t border-slate-50 dark:border-slate-800/60">
+        {/* The two rows are keyed apart so React builds the edit row fresh. Reused, the
+            ✎ button became the ✓ submit button while its own click was still being
+            handled, and the browser then submitted the edit form: pressing ✎ saved the
+            line unchanged and closed the editor straight away. */}
+        <tr key="read" className="group border-t border-slate-50 dark:border-slate-800/60">
           <td className="whitespace-nowrap px-3 py-2 text-slate-500 dark:text-slate-400">{fmtDate(line.treatmentDate)}</td>
           <td className="px-3 py-2 text-slate-800 dark:text-slate-200">
             {/* the tooth reads as part of the procedure — "BMP 27" — same size, same line */}
             {line.treatmentName || "—"}
             {line.description && <> {line.description}</>}
+            {operator && <span className="block text-[11px] text-slate-400 dark:text-slate-500">{operator}</span>}
           </td>
           <td className={`${cell} text-slate-700 dark:text-slate-300`}>{taka(line.totalAmount)}</td>
           <td className={`${cell} text-slate-500 dark:text-slate-400`}>{line.discountPercent ? `${line.discountPercent}%` : "—"}</td>
@@ -368,7 +417,7 @@ function LineRow({ line, children, lastInPlannedCase = false }: { line: BillingL
 
   return (
     <>
-      <tr className="border-t border-teal-200 bg-teal-50/40 dark:border-teal-800 dark:bg-teal-500/5">
+      <tr key="edit" className="border-t border-teal-200 bg-teal-50/40 dark:border-teal-800 dark:bg-teal-500/5">
         <td className="px-3 py-2">
           {/* the row's inputs bind to this form by id, so they can sit in their own cells */}
           <form id={`edit-${line.id}`} action={action}>
@@ -383,6 +432,8 @@ function LineRow({ line, children, lastInPlannedCase = false }: { line: BillingL
           <input name="description" value={description} onChange={(e) => setDescription(e.target.value)}
             placeholder="On tooth…" form={`edit-${line.id}`}
             aria-label="Tooth or detail" className={`${field} mt-1 w-full text-xs`} />
+          <DoctorSelect doctors={doctors} consultantId={consultantId} form={`edit-${line.id}`}
+            value={doctor} onChange={setDoctor} />
         </td>
         <td className="px-3 py-2">
           {/* re-pricing the procedure releases a seeded payable so it follows again */}
@@ -526,10 +577,14 @@ function CaseHeader({ c, billed, paid }: { c: BillingCase; billed: number; paid:
 }
 
 export default function PatientBilling({
-  patientId, cases, lifetimeDiscount = 0,
+  patientId, cases, lifetimeDiscount = 0, doctors, consultantId,
 }: {
   patientId: number;
   cases: BillingCase[];
+  /** for the operating-doctor pickers */
+  doctors: BillingDoctor[];
+  /** the patient's consultant: the operating doctor unless another is picked */
+  consultantId: number | null;
   /** standing discount agreed with this patient, pre-filled on every new line */
   lifetimeDiscount?: number;
 }) {
@@ -579,7 +634,7 @@ export default function PatientBilling({
                           (a, b) => +new Date(a.paidAt) - +new Date(b.paidAt)
                         );
                         return (
-                          <LineRow key={l.id} line={l}
+                          <LineRow key={l.id} line={l} doctors={doctors} consultantId={consultantId}
                             lastInPlannedCase={c.lines.length === 1 && canonicalCaseStatus(c.status) === "Planned"}>
                             {/* Instalments against this treatment, oldest first, with a
                                 running balance — so "৳1,000 on day one, ৳2,000 on day
@@ -611,7 +666,7 @@ export default function PatientBilling({
                           </LineRow>
                         );
                       })}
-                      <AddLine caseId={c.id} lifetimeDiscount={lifetimeDiscount} />
+                      <AddLine caseId={c.id} lifetimeDiscount={lifetimeDiscount} doctors={doctors} consultantId={consultantId} />
                     </tbody>
                   </table>
                 </div>

@@ -32,6 +32,7 @@ const isPlanned = (e: ToothEntry) => e.caseStatus === "Planned";
 const isLive = (e: ToothEntry) => e.caseStatus !== "Cancelled";
 
 type CaseOption = { id: number; name: string | null; status: string | null };
+type DoctorOption = { id: number; name: string };
 
 function Tooth({
   fdi, entries, selected, onClick, small,
@@ -199,12 +200,14 @@ function History({ teeth, selected }: { teeth: Record<string, ToothEntry[]>; sel
 }
 
 function PlanForm({
-  patientId, selected, cases, procedures, onSaved,
+  patientId, selected, cases, procedures, doctors, consultantId, onSaved,
 }: {
   patientId: number;
   selected: string[];
   cases: CaseOption[];
   procedures: ComboOption[];
+  doctors: DoctorOption[];
+  consultantId: number | null;
   onSaved: () => void;
 }) {
   const [state, action, pending] = useActionState<InlineState, FormData>(addToothPlanInline.bind(null, patientId), {});
@@ -255,6 +258,17 @@ function PlanForm({
         <input name="caseName" placeholder={name ? `${name} — ${selected.length === 1 ? `tooth ${selected[0]}` : `teeth ${selected.join(", ")}`}` : "Case name (optional)"}
           aria-label="New case name" className={`${field} w-full`} />
       )}
+      <label className="block text-xs text-slate-500 dark:text-slate-400">
+        Operating doctor
+        {/* the consultant unless someone else will do it */}
+        <select name="operatingDoctorId" defaultValue={consultantId === null ? "" : String(consultantId)}
+          className={`${field} mt-1 w-full`}>
+          {consultantId === null && <option value="">Choose…</option>}
+          {doctors.map((d) => (
+            <option key={d.id} value={String(d.id)}>{d.name}{d.id === consultantId ? " (consultant)" : ""}</option>
+          ))}
+        </select>
+      </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-xs text-slate-500 dark:text-slate-400">
           Date
@@ -275,12 +289,14 @@ function PlanForm({
 }
 
 export default function DentalChart({
-  patientId, teeth, cases, procedures,
+  patientId, teeth, cases, procedures, doctors, consultantId,
 }: {
   patientId: number;
   teeth: Record<string, ToothEntry[]>;
   cases: CaseOption[];
   procedures: ComboOption[];
+  doctors: DoctorOption[];
+  consultantId: number | null;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [flash, setFlash] = useState(false);
@@ -345,6 +361,7 @@ export default function DentalChart({
         <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 dark:border-slate-800 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <History teeth={teeth} selected={selected} />
           <PlanForm patientId={patientId} selected={selected} cases={cases} procedures={procedures}
+            doctors={doctors} consultantId={consultantId}
             onSaved={onSaved} />
         </div>
       )}

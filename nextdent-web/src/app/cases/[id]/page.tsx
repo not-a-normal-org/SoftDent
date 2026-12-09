@@ -92,7 +92,8 @@ export default async function CaseManagePage({ params }: { params: Promise<{ id:
         )}
         <div className="border-t border-slate-100 bg-slate-50/60 p-5 dark:border-slate-800 dark:bg-slate-800/30">
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Add procedure</h3>
-          <LineForm caseId={c.id} treatments={editor.treatments} doctors={editor.doctors} compact />
+          <LineForm caseId={c.id} treatments={editor.treatments} doctors={editor.doctors} compact
+            defaultDoctorId={c.patient.consultantDoctorId} />
         </div>
       </section>
 

@@ -12,7 +12,7 @@ export function getCase(id: number) {
   return prisma.treatmentCase.findUnique({
     where: { id },
     include: {
-      patient: { select: { id: true, fullName: true } },
+      patient: { select: { id: true, fullName: true, consultantDoctorId: true } },
       lines: {
         orderBy: [{ treatmentDate: "asc" }, { id: "asc" }],
         include: {

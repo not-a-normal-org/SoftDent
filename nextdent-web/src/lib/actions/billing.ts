@@ -23,6 +23,25 @@ function revalidateBilling(caseId: number, patientId?: number) {
   if (patientId) revalidatePath(`/patients/${patientId}`);
 }
 
+/**
+ * Who operated on a line. The consultant is the default, as it always was in the
+ * clinic's records (7,747 of the 8,500 imported lines name the patient's own
+ * consultant), but any doctor can be picked per procedure. Payouts follow it: the
+ * operator's share goes to whoever is named here.
+ *
+ * Left blank, the patient's consultant. A number that is no doctor is refused rather
+ * than saved, so a stale form cannot attach money to nobody.
+ */
+async function pickOperatingDoctor(fd: FormData, patientId: number): Promise<{ id: number | null } | { error: string }> {
+  const picked = i(fd, "operatingDoctorId");
+  if (picked !== null) {
+    const doc = await prisma.doctor.findUnique({ where: { id: picked }, select: { id: true } });
+    return doc ? { id: doc.id } : { error: "That doctor is not on the list." };
+  }
+  const p = await prisma.patient.findUnique({ where: { id: patientId }, select: { consultantDoctorId: true } });
+  return { id: p?.consultantDoctorId ?? null };
+}
+
 // ── cases ──
 export async function saveCase(_prev: CaseFormState, fd: FormData): Promise<CaseFormState> {
   const user = await requireUser();
@@ -70,6 +89,10 @@ export async function saveLine(_prev: LineFormState, fd: FormData): Promise<Line
   const c = await prisma.treatmentCase.findUnique({ where: { id: caseId }, select: { patientId: true } });
   if (!c) return { error: "Case not found." };
 
+  // a new line with no doctor chosen gets the consultant; an edit saves what is shown
+  const doctor = id ? { id: i(fd, "operatingDoctorId") } : await pickOperatingDoctor(fd, c.patientId);
+  if ("error" in doctor) return { error: doctor.error };
+
   const total = i(fd, "totalAmount") ?? 0;
   const discount = f(fd, "discountPercent");
   const data = {
@@ -77,7 +100,7 @@ export async function saveLine(_prev: LineFormState, fd: FormData): Promise<Line
     treatmentName: s(fd, "treatmentName"),
     description: s(fd, "description"),
     treatmentDate: d(fd, "treatmentDate"),
-    operatingDoctorId: i(fd, "operatingDoctorId"),
+    operatingDoctorId: doctor.id,
     totalAmount: total,
     discountPercent: discount,
     afterDiscountAmount: afterDiscount(total, discount),
@@ -233,11 +256,14 @@ export async function addLineInline(_prev: InlineState, fd: FormData): Promise<I
   // Anything beyond the payable shows as credit against the line.
   const paidNow = Math.max(0, i(fd, "paidNow") ?? 0);
   const when = d(fd, "treatmentDate") ?? new Date();
+  const doctor = await pickOperatingDoctor(fd, c.patientId);
+  if ("error" in doctor) return { error: doctor.error };
 
   try {
     const line = await prisma.treatmentLine.create({
       data: {
         caseId, treatmentName: name, description: s(fd, "description"), treatmentDate: when,
+        operatingDoctorId: doctor.id,
         totalAmount: total, discountPercent: discount,
         afterDiscountAmount: payable, amountPaid: paidNow,
       },
@@ -292,11 +318,19 @@ export async function updateLineInline(lineId: number, _prev: InlineState, fd: F
   // ৳16,780 of that off the moment anyone corrected a typo in the procedure name.
   const shown = i(fd, "afterDiscountAmount");
   const payable = shown !== null && shown >= 0 ? shown : afterDiscount(total, discount);
+  // only when the form carries the field, so an older open tab cannot blank it
+  let operatingDoctorId = line.operatingDoctorId;
+  if (fd.has("operatingDoctorId")) {
+    const doctor = await pickOperatingDoctor(fd, line.case.patientId);
+    if ("error" in doctor) return { error: doctor.error };
+    operatingDoctorId = doctor.id;
+  }
 
   try {
     await prisma.treatmentLine.update({
       where: { id: lineId },
       data: {
+        operatingDoctorId,
         treatmentName: name,
         description: s(fd, "description"),
         treatmentDate: d(fd, "treatmentDate") ?? line.treatmentDate,
@@ -318,10 +352,11 @@ export async function updateLineInline(lineId: number, _prev: InlineState, fd: F
           before: {
             treatmentName: line.treatmentName, description: line.description, totalAmount: line.totalAmount,
             discountPercent: line.discountPercent, afterDiscountAmount: line.afterDiscountAmount,
+            operatingDoctorId: line.operatingDoctorId,
           },
           after: {
             treatmentName: name, description: s(fd, "description"), totalAmount: total,
-            discountPercent: discount, afterDiscountAmount: payable,
+            discountPercent: discount, afterDiscountAmount: payable, operatingDoctorId,
           },
         },
       },
@@ -381,6 +416,8 @@ export async function addToothPlanInline(patientId: number, _prev: InlineState, 
   const when = d(fd, "treatmentDate") ?? new Date();
   const detail = s(fd, "detail");
   const description = detail ? `${toothPhrase(teeth)} — ${detail}` : toothPhrase(teeth);
+  const doctor = await pickOperatingDoctor(fd, patientId);
+  if ("error" in doctor) return { error: doctor.error };
 
   // Only a Planned case can take a plan: the chart draws a tooth as done or planned
   // by its case's status, so a plan dropped into an In-progress case would show a
@@ -410,7 +447,7 @@ export async function addToothPlanInline(patientId: number, _prev: InlineState, 
       const line = await tx.treatmentLine.create({
         data: {
           caseId: caseId!, treatmentName: name, description, treatmentDate: when,
-          totalAmount: total, discountPercent: 0, afterDiscountAmount: total, amountPaid: 0,
+          operatingDoctorId: doctor.id, totalAmount: total, discountPercent: 0, afterDiscountAmount: total, amountPaid: 0,
           teeth: { create: teeth.map((toothFdi) => ({ toothFdi })) },
         },
       });

@@ -18,9 +18,11 @@ const inputCls =
   "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
 
 export default function LineForm({
-  caseId, line, treatments, doctors, compact = false,
+  caseId, line, treatments, doctors, compact = false, defaultDoctorId = null,
 }: {
   caseId: number; line?: LineLike; treatments: Treatment[]; doctors: Doctor[]; compact?: boolean;
+  /** a new procedure's operating doctor: the patient's consultant */
+  defaultDoctorId?: number | null;
 }) {
   const [state, action, pending] = useActionState(saveLine, initial);
   const [name, setName] = useState(line?.treatmentName ?? "");
@@ -59,11 +61,11 @@ export default function LineForm({
           <input type="date" name="treatmentDate" defaultValue={toDateInput(line?.treatmentDate) || toDateInput(new Date())} className={inputCls} />
         </label>
         <label>
-          <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Doctor</span>
+          <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Operating doctor</span>
           <Combo name="operatingDoctorId"
             options={doctors.map((d) => ({ value: String(d.id), label: d.name }))}
-            defaultValue={String(line?.operatingDoctorId ?? "")}
-            placeholder="Choose a doctor…" emptyLabel="—" aria-label="Doctor" className={inputCls} />
+            defaultValue={String((line ? line.operatingDoctorId : defaultDoctorId) ?? "")}
+            placeholder="Choose a doctor…" emptyLabel="—" aria-label="Operating doctor" className={inputCls} />
         </label>
         <label>
           <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Amount (৳)</span>
