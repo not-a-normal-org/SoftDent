@@ -21,7 +21,11 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Edit prescription — Rx #{rx.id}</h1>
       <RxEditor
         rx={rx}
-        initialPatient={rx.patient ? { id: rx.patient.id, name: rx.patient.fullName } : null}
+        initialPatient={rx.patient ? {
+          id: rx.patient.id, name: rx.patient.fullName,
+          // shown as a reminder only: an existing prescription keeps the history it has
+          medicalHistory: rx.patient.medicalHistory, drugHistory: rx.patient.drugHistory,
+        } : null}
         doctors={data.doctors}
         templates={data.templates}
         medicalTerms={data.medicalTerms}

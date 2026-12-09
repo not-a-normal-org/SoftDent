@@ -2,6 +2,8 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { parseTeeth } from "./format";
+import { toothCategory, type ToothEntry } from "./tooth-chart";
+import { canonicalCaseStatus } from "./case-constants";
 
 /**
  * A jump bigger than this ends the clinic's numbering run. The legacy IDs climb in
@@ -111,7 +113,7 @@ export async function getPatientProfile(id: number) {
     prisma.treatmentCase.findMany({
       where: { patientId: id },
       orderBy: { id: "desc" },
-      include: { lines: { include: { payments: true }, orderBy: { treatmentDate: "asc" } } },
+      include: { lines: { include: { payments: true, teeth: true }, orderBy: { treatmentDate: "asc" } } },
     }),
     prisma.prescription.findMany({
       where: { patientId: id, deletedAt: null },
@@ -137,25 +139,51 @@ export async function getPatientProfile(id: number) {
   const billed = agg._sum.afterDiscountAmount ?? 0;
   const paid = agg._sum.amountPaid ?? 0;
 
-  // dental chart: FDI tooth → treatment labels, parsed from case & line text
-  const teeth: Record<string, string[]> = {};
-  // Both the name and the description can mention the same tooth ("Ext 14" with
-  // "on 14" beside it), so the two are parsed together and the label is recorded
-  // once — otherwise the chart reads "Extraction, Extraction" on tooth 14.
-  const addTeeth = (texts: (string | null)[], label: string) => {
-    const found = new Set(texts.flatMap((t) => parseTeeth(t)));
-    for (const t of found) (teeth[t] ??= []).push(label);
-  };
+  // dental chart: FDI tooth → every procedure recorded against it
+  const teeth: Record<string, ToothEntry[]> = {};
   // The tooth number is almost never in the procedure name — "Crown Supply" says
   // nothing — it is in the description the clinic types beside it: "On tooth 36".
   // Parsing the name alone found teeth on 9 of 8,505 imported lines; reading the
   // description too finds them on 5,884, which is the difference between an empty
-  // dental chart and a populated one. The label stays the procedure name, because
-  // that is what the chart is meant to show against the tooth.
+  // dental chart and a populated one. Teeth picked on the chart itself are also
+  // stored as TreatmentLineTooth rows, so those count even if the text is edited.
+  // Name, description and stored teeth are read together and each tooth gets the
+  // procedure once — otherwise "Ext 14" with "on 14" beside it is listed twice.
   for (const c of cases) {
-    addTeeth([c.name, c.description], c.name ?? "case");
-    for (const l of c.lines) addTeeth([l.treatmentName, l.description], l.treatmentName ?? "treatment");
+    const status = canonicalCaseStatus(c.status);
+    const caseTeeth = parseTeeth(c.name).concat(parseTeeth(c.description));
+    for (const l of c.lines) {
+      // Teeth picked on the chart are the record; text is only read when there are
+      // none, so a note like "25% off" in the detail cannot add tooth 25.
+      const found = new Set(
+        l.teeth.length > 0
+          ? l.teeth.map((t) => t.toothFdi)
+          : [...parseTeeth(l.treatmentName), ...parseTeeth(l.description)],
+      );
+      // a line with no tooth of its own inherits the case's ("RCT 36" → its visits)
+      if (found.size === 0) caseTeeth.forEach((t) => found.add(t));
+      const name = l.treatmentName?.trim() || c.name?.trim() || "Treatment";
+      for (const t of found) {
+        (teeth[t] ??= []).push({
+          lineId: l.id, caseId: c.id, caseName: c.name, caseStatus: status,
+          date: l.treatmentDate ? l.treatmentDate.toISOString() : null,
+          name, description: l.description, amount: l.afterDiscountAmount,
+          category: toothCategory(name),
+        });
+      }
+    }
+    // a case named for a tooth ("RCT 36") shows on it before any procedure is added
+    if (c.lines.length === 0) {
+      for (const t of new Set(caseTeeth)) {
+        (teeth[t] ??= []).push({
+          lineId: -c.id, caseId: c.id, caseName: c.name, caseStatus: status,
+          date: c.createdAt.toISOString(), name: c.name?.trim() || "Case",
+          description: c.description, amount: 0, category: toothCategory(c.name),
+        });
+      }
+    }
   }
+  for (const list of Object.values(teeth)) list.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 
   return {
     patient,

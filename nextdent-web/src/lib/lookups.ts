@@ -43,3 +43,22 @@ async function addressList(): Promise<{ value: string; label: string; hint?: str
     hint: r.patients ? `${r.patients.toLocaleString()} ${r.patients === 1 ? "patient" : "patients"}` : undefined,
   }));
 }
+
+/**
+ * Procedure names for the dental chart's "plan treatment" box: what the clinic has
+ * actually written, most used first, in its most recent spelling. Rows
+ * that are really payments ("Cash paid", "Bikash paid") or bare visits are left out —
+ * nobody plans a visit against a tooth.
+ */
+export async function procedureList(): Promise<{ value: string; label: string; hint?: string }[]> {
+  const rows = await prisma.$queryRaw<{ value: string; n: number }[]>`
+    SELECT (array_agg(trim("treatmentName") ORDER BY id DESC))[1] AS value, COUNT(*)::int AS n
+    FROM "TreatmentLine"
+    WHERE trim(coalesce("treatmentName", '')) <> ''
+      AND lower("treatmentName") !~ '(paid|cash|bikash|bkash|nagad|payment|^visit|follow ?up|^bank|^card)'
+    GROUP BY lower(regexp_replace(trim("treatmentName"), '\\s+', ' ', 'g'))
+    HAVING COUNT(*) >= 2
+    ORDER BY n DESC
+    LIMIT 150`;
+  return rows.map((r) => ({ value: r.value.replace(/\s+/g, " "), label: r.value.replace(/\s+/g, " "), hint: `used ${r.n.toLocaleString()}×` }));
+}

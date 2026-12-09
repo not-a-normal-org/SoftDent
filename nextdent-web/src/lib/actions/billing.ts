@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { afterDiscount } from "@/lib/billing";
 import { canonicalCaseStatus, DEFAULT_CASE_STATUS } from "@/lib/case-constants";
+import { parseTeeth } from "@/lib/format";
+import { toothPhrase } from "@/lib/tooth-chart";
 
 export type CaseFormState = { error?: string };
 export type LineFormState = { error?: string };
@@ -45,10 +47,15 @@ export async function deleteCase(caseId: number) {
   const c = await prisma.treatmentCase.findUnique({ where: { id: caseId }, include: { lines: { select: { id: true } } } });
   if (!c) redirect("/patients");
   const lineIds = c.lines.map((l) => l.id);
-  await prisma.payment.deleteMany({ where: { treatmentLineId: { in: lineIds } } });
-  await prisma.patientEvent.deleteMany({ where: { refId: { in: lineIds }, eventType: "treatment" } });
-  await prisma.treatmentLine.deleteMany({ where: { caseId } });
-  await prisma.treatmentCase.delete({ where: { id: caseId } });
+  // One transaction, tooth rows first: TreatmentLineTooth restricts deletes of its
+  // line, and a half-finished delete used to leave lines whose payments were gone.
+  await prisma.$transaction([
+    prisma.treatmentLineTooth.deleteMany({ where: { treatmentLineId: { in: lineIds } } }),
+    prisma.payment.deleteMany({ where: { treatmentLineId: { in: lineIds } } }),
+    prisma.patientEvent.deleteMany({ where: { refId: { in: lineIds }, eventType: "treatment" } }),
+    prisma.treatmentLine.deleteMany({ where: { caseId } }),
+    prisma.treatmentCase.delete({ where: { id: caseId } }),
+  ]);
   await prisma.auditLog.create({ data: { actorId: user.id, entity: "case", entityId: String(caseId), action: "delete" } });
   revalidateBilling(caseId, c.patientId);
   redirect(`/patients/${c.patientId}`);
@@ -99,9 +106,12 @@ export async function deleteLine(lineId: number) {
   const user = await requireUser();
   const line = await prisma.treatmentLine.findUnique({ where: { id: lineId }, include: { case: { select: { id: true, patientId: true } } } });
   if (!line) redirect("/billing");
-  await prisma.payment.deleteMany({ where: { treatmentLineId: lineId } });
-  await prisma.patientEvent.deleteMany({ where: { refId: lineId, eventType: "treatment" } });
-  await prisma.treatmentLine.delete({ where: { id: lineId } });
+  await prisma.$transaction([
+    prisma.treatmentLineTooth.deleteMany({ where: { treatmentLineId: lineId } }),
+    prisma.payment.deleteMany({ where: { treatmentLineId: lineId } }),
+    prisma.patientEvent.deleteMany({ where: { refId: lineId, eventType: "treatment" } }),
+    prisma.treatmentLine.delete({ where: { id: lineId } }),
+  ]);
   await prisma.auditLog.create({ data: { actorId: user.id, entity: "line", entityId: String(lineId), action: "delete" } });
   revalidateBilling(line.case.id, line.case.patientId);
   redirect(`/cases/${line.case.id}`);
@@ -348,6 +358,72 @@ export async function payLineInline(lineId: number, _prev: InlineState, fd: Form
   } catch (e) {
     console.error("payLineInline failed", e);
     return { error: "Could not record the payment." };
+  }
+  return { savedAt: Date.now() };
+}
+
+/**
+ * "Plan treatment" from the dental chart: the doctor picks one or more teeth, names
+ * the procedure and either drops it into an open case or starts a new one (Planned
+ * by default). The teeth go into the description in the clinic's own words ("On
+ * teeth 36, 37") and into TreatmentLineTooth, so the chart finds them either way.
+ * A fee is optional — a plan often has no price yet, and a line's payable counts
+ * toward what the patient owes, so it stays ৳0 until someone prices it.
+ */
+export async function addToothPlanInline(patientId: number, _prev: InlineState, fd: FormData): Promise<InlineState> {
+  const user = await requireUser();
+  const teeth = [...new Set(String(fd.get("teeth") ?? "").split(",").map((t) => t.trim()))]
+    .filter((t) => /^[1-8][1-8]$/.test(t) && parseTeeth(t).length === 1);
+  if (teeth.length === 0) return { error: "Pick at least one tooth on the chart." };
+  const name = s(fd, "treatmentName");
+  if (!name) return { error: "Name the procedure." };
+  const total = Math.max(0, i(fd, "totalAmount") ?? 0);
+  const when = d(fd, "treatmentDate") ?? new Date();
+  const detail = s(fd, "detail");
+  const description = detail ? `${toothPhrase(teeth)} — ${detail}` : toothPhrase(teeth);
+
+  // Only a Planned case can take a plan: the chart draws a tooth as done or planned
+  // by its case's status, so a plan dropped into an In-progress case would show a
+  // crown that was never fitted. Moving the case on marks the work as done.
+  let caseId: number | null = null;
+  if (s(fd, "caseId") !== "new") {
+    caseId = i(fd, "caseId");
+    if (!caseId) return { error: "Choose a case." };
+    const c = await prisma.treatmentCase.findUnique({ where: { id: caseId }, select: { patientId: true, status: true } });
+    if (!c || c.patientId !== patientId) return { error: "That case belongs to another patient." };
+    if (canonicalCaseStatus(c.status) !== "Planned") return { error: "Plans can only be added to a Planned case." };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (!caseId) {
+        const c = await tx.treatmentCase.create({
+          data: {
+            patientId,
+            name: s(fd, "caseName") ?? `${name} — ${teeth.length === 1 ? `tooth ${teeth[0]}` : `teeth ${teeth.join(", ")}`}`,
+            status: "Planned",
+          },
+        });
+        caseId = c.id;
+        await tx.auditLog.create({ data: { actorId: user.id, entity: "case", entityId: String(c.id), action: "create" } });
+      }
+      const line = await tx.treatmentLine.create({
+        data: {
+          caseId: caseId!, treatmentName: name, description, treatmentDate: when,
+          totalAmount: total, discountPercent: 0, afterDiscountAmount: total, amountPaid: 0,
+          teeth: { create: teeth.map((toothFdi) => ({ toothFdi })) },
+        },
+      });
+      await tx.patientEvent.create({
+        data: { patientId, eventType: "treatment", refId: line.id, occurredAt: when,
+          summary: `${name} (${toothPhrase(teeth).toLowerCase()}) — ৳${total}` },
+      });
+      await tx.auditLog.create({ data: { actorId: user.id, entity: "line", entityId: String(line.id), action: "create:chart" } });
+    });
+    revalidateBilling(caseId!, patientId);
+  } catch (e) {
+    console.error("addToothPlanInline failed", e);
+    return { error: "Could not add the treatment plan." };
   }
   return { savedAt: Date.now() };
 }

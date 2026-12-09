@@ -11,7 +11,13 @@ export default async function NewPrescriptionPage({ searchParams }: { searchPara
 
   const [data, patient] = await Promise.all([
     getRxEditorData(),
-    Number.isFinite(pid) ? prisma.patient.findUnique({ where: { id: pid }, select: { id: true, fullName: true } }) : null,
+    Number.isFinite(pid)
+      ? prisma.patient.findUnique({
+          where: { id: pid },
+          // the history starts the prescription off and shows as a warning in the editor
+          select: { id: true, fullName: true, medicalHistory: true, drugHistory: true },
+        })
+      : null,
   ]);
 
   return (
@@ -25,7 +31,10 @@ export default async function NewPrescriptionPage({ searchParams }: { searchPara
         templates={data.templates}
         medicalTerms={data.medicalTerms}
         defaultDentistId={data.doctors[0]?.id ?? null}
-        initialPatient={patient ? { id: patient.id, name: patient.fullName } : null}
+        initialPatient={patient ? {
+          id: patient.id, name: patient.fullName,
+          medicalHistory: patient.medicalHistory, drugHistory: patient.drugHistory,
+        } : null}
       />
     </div>
   );

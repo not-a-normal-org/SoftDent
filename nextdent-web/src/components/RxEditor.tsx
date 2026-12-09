@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useActionState } from "react";
+import { useMemo, useRef, useState, useActionState } from "react";
 import { saveRx, type RxFormState } from "@/lib/actions/prescriptions";
 import { toDateInput } from "@/lib/format";
 import DrugPicker, { type Drug } from "@/components/DrugPicker";
@@ -13,8 +13,18 @@ import { RX_FIELDS, type RxField, type RxFieldKey } from "@/lib/rx-fields";
 import { RX_VOCAB, mergeVocab } from "@/lib/rx-vocab";
 import { RX_LANGS, DEFAULT_RX_LANG, asRxLang, type RxLang } from "@/lib/rx-language";
 import { TermPickerField, DrugHistoryField } from "@/components/HistoryFields";
+import { seedTerms } from "@/lib/history-terms";
 
 type Line = { drug: string; dose: string; meal: string; duration: string };
+/** The selected patient; the history comes with them so the editor can warn and prefill. */
+export type RxPatient = { id: number; name: string; medicalHistory?: string | null; drugHistory?: string | null };
+const HISTORY_KEYS = ["medicalHistory", "drugHistory"] as const;
+type HistoryKey = (typeof HISTORY_KEYS)[number];
+type History = Record<HistoryKey, string>;
+const historyOf = (p: RxPatient | null | undefined): History => ({
+  medicalHistory: p?.medicalHistory ?? "",
+  drugHistory: p?.drugHistory ?? "",
+});
 type Doctor = { id: number; name: string };
 type Template = {
   name: string;
@@ -57,7 +67,7 @@ export default function RxEditor({
   rx, initialPatient, doctors, templates, defaultDentistId, medicalTerms = [],
 }: {
   rx?: RxLike;
-  initialPatient?: { id: number; name: string } | null;
+  initialPatient?: RxPatient | null;
   doctors: Doctor[];
   templates: Template[];
   defaultDentistId?: number | null;
@@ -79,15 +89,26 @@ export default function RxEditor({
     try { window.localStorage.setItem("rxLang", v); } catch { /* private window */ }
   }
 
-  const [patient, setPatient] = useState<{ id: number; name: string } | null>(initialPatient ?? null);
+  const [patient, setPatient] = useState<RxPatient | null>(initialPatient ?? null);
   // editing an Rx that has no linked patient ⇒ it's an anonymous/walk-in prescription
   const [anonymous, setAnonymous] = useState<boolean>(!!rx && !initialPatient);
 
+  // A new prescription starts from the patient's recorded medical and drug history, so
+  // the doctor confirms or amends it rather than retyping it. The stored strings go in
+  // untouched as the pickers' starting values, so an unedited history posts back byte
+  // for byte. An existing prescription keeps what it was written with.
   const [fields, setFields] = useState<Record<string, string>>(() => {
     const f: Record<string, string> = {};
     for (const c of CLINICAL) f[c.key] = (rx?.[c.key] as string) ?? "";
+    if (!rx) for (const k of HISTORY_KEYS) if (!f[k].trim()) f[k] = historyOf(initialPatient)[k];
     return f;
   });
+  // What the editor itself put into each history field. A field still holding exactly
+  // that has not been touched by the doctor, so it follows the patient if they change;
+  // anything the doctor wrote is left alone.
+  const prefilled = useRef<History>(rx ? historyOf(null) : historyOf(initialPatient));
+  const formRef = useRef<HTMLFormElement>(null);
+  const pickSeq = useRef(0);
   const [lines, setLines] = useState<Line[]>(
     () => (rx?.drugs ?? []).map((d) => ({ drug: d.drug ?? "", dose: d.dose ?? "", meal: d.meal ?? "", duration: d.duration ?? "" }))
   );
@@ -107,11 +128,68 @@ export default function RxEditor({
   // once from `fields`, so they have to be remounted to show what the template wrote.
   const [loadCount, setLoadCount] = useState(0);
 
+  /**
+   * `fields` plus what the pickers hold now. The pickers keep their own rows and post
+   * through hidden inputs, so `fields` only knows what they started with; read the
+   * posted values back before remounting them, or whatever was typed into them since
+   * would be thrown away.
+   */
+  function currentFields(): Record<string, string> {
+    const form = formRef.current;
+    const now = { ...fields };
+    if (!form) return now;
+    for (const k of PICKED) {
+      const el = form.elements.namedItem(k);
+      if (el instanceof HTMLInputElement) now[k] = el.value;
+    }
+    return now;
+  }
+
+  /** Bring the untouched history fields in line with the newly selected patient (or none). */
+  function followPatientHistory(next: RxPatient | null) {
+    if (editing) return;
+    const now = currentFields();
+    const want = historyOf(next);
+    let changed = false;
+    for (const k of HISTORY_KEYS) {
+      if (now[k].trim() && now[k] !== prefilled.current[k]) continue; // the doctor's own
+      if (now[k] !== want[k]) { now[k] = want[k]; changed = true; }
+      prefilled.current[k] = want[k];
+    }
+    if (!changed) return;
+    setFields(now);
+    setLoadCount((n) => n + 1);
+  }
+
+  /** The type-ahead gives id and name; the history is fetched to warn and prefill. */
+  async function pickPatient(p: { id: number; name: string }) {
+    const seq = ++pickSeq.current;
+    setPatient(p);
+    try {
+      const res = await fetch(`/api/patients/${p.id}/history`);
+      if (!res.ok) return;
+      const h = (await res.json()) as { medicalHistory: string | null; drugHistory: string | null };
+      if (seq !== pickSeq.current) return; // another patient was picked meanwhile
+      const full = { ...p, medicalHistory: h.medicalHistory, drugHistory: h.drugHistory };
+      setPatient(full);
+      followPatientHistory(full);
+    } catch { /* offline: the doctor writes the history by hand, as before */ }
+  }
+
+  function clearPatient() {
+    pickSeq.current++;
+    setPatient(null);
+    followPatientHistory(null);
+  }
+
   function loadTemplate(name: string) {
     const t = templates.find((x) => x.name === name);
     if (!t) return;
+    // from what the pickers hold now, so remounting them keeps the history and anything
+    // else already written
+    const f = currentFields();
     setLoadCount((n) => n + 1);
-    setFields((f) => ({
+    setFields({
       ...f,
       complaints: t.complaints ?? f.complaints,
       findingsOnExamination: t.findingsOnExamination ?? f.findingsOnExamination,
@@ -122,10 +200,15 @@ export default function RxEditor({
       treatmentPlan: t.treatmentPlan ?? f.treatmentPlan,
       procedurePerformed: t.procedurePerformed ?? f.procedurePerformed,
       advise: t.advise ?? f.advise,
-    }));
+    });
     if (t.drugs.length)
       setLines((ls) => [...ls, ...t.drugs.map((d) => ({ drug: d.drug ?? "", dose: d.dose ?? "", meal: d.meal ?? "", duration: d.duration ?? "" }))]);
   }
+
+  const historyAlert = [
+    { label: "Medical history", terms: seedTerms(patient?.medicalHistory) },
+    { label: "Drug history", terms: seedTerms(patient?.drugHistory) },
+  ].filter((h) => h.terms.length > 0);
 
   // The clinic's own history vocabulary — mined from the records and ranked by use —
   // widened by the consultant's curated list for anything nobody has typed yet.
@@ -154,7 +237,7 @@ export default function RxEditor({
   }
 
   return (
-    <form action={action} className="space-y-6">
+    <form ref={formRef} action={action} className="space-y-6">
       {editing && <input type="hidden" name="id" value={rx!.id} />}
       <input type="hidden" name="isAnonymous" value={anonymous ? "1" : "0"} />
       <input type="hidden" name="patientId" value={patient?.id ?? ""} />
@@ -170,7 +253,7 @@ export default function RxEditor({
             <label className="mb-1 flex items-center justify-between text-sm font-medium text-slate-700 dark:text-slate-300">
               Patient
               <label className="flex items-center gap-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
-                <input type="checkbox" checked={anonymous} onChange={(e) => { setAnonymous(e.target.checked); if (e.target.checked) setPatient(null); }} />
+                <input type="checkbox" checked={anonymous} onChange={(e) => { setAnonymous(e.target.checked); if (e.target.checked) clearPatient(); }} />
                 Anonymous / walk-in
               </label>
             </label>
@@ -184,10 +267,10 @@ export default function RxEditor({
             ) : patient ? (
               <div className="flex items-center justify-between rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800">
                 <span className="font-medium text-slate-800 dark:text-slate-200">{patient.name} <span className="text-slate-400">#{patient.id}</span></span>
-                <button type="button" onClick={() => setPatient(null)} className="text-xs text-teal-700 hover:underline dark:text-teal-400">change</button>
+                <button type="button" onClick={clearPatient} className="text-xs text-teal-700 hover:underline dark:text-teal-400">change</button>
               </div>
             ) : (
-              <PatientPicker onPick={setPatient} />
+              <PatientPicker onPick={pickPatient} />
             )}
           </div>
 
@@ -247,6 +330,25 @@ export default function RxEditor({
           </div>
         )}
       </section>
+
+      {/* The patient's recorded history, in red, where it is seen before anything is
+          prescribed: a reminder only. What prints is what is in the fields below. */}
+      {!anonymous && patient && historyAlert.length > 0 && (
+        <section
+          aria-label="Patient's medical and drug history"
+          className="rounded-2xl border border-red-300 bg-red-50 px-5 py-4 text-red-800 shadow-sm dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300"
+        >
+          <h2 className="text-sm font-semibold">⚠ {patient.name}&rsquo;s history — check before prescribing</h2>
+          <dl className="mt-2 space-y-1.5 text-sm">
+            {historyAlert.map((h) => (
+              <div key={h.label} className="flex flex-wrap gap-x-2">
+                <dt className="font-semibold">{h.label}:</dt>
+                <dd>{h.terms.join(" • ")}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       {/* clinical notes — above the medicines: the findings justify what is prescribed */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">

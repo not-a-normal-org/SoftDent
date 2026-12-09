@@ -9,6 +9,8 @@ import PatientSms from "@/components/PatientSms";
 import Timeline from "@/components/Timeline";
 import { addConnection, deleteConnection, addHealthRecord, deleteHealthRecord } from "@/lib/actions/patient-extras";
 import { listSmsTemplates, recentSmsForPatient, normalisePhone, smsValuesForPatient } from "@/lib/sms";
+import { procedureList } from "@/lib/lookups";
+import { canonicalCaseStatus } from "@/lib/case-constants";
 
 export default async function PatientProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,10 +20,11 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
   const data = await getPatientProfile(pid);
   if (!data) notFound();
 
-  const [smsTemplates, smsLog, sms] = await Promise.all([
+  const [smsTemplates, smsLog, sms, procedures] = await Promise.all([
     listSmsTemplates(),
     recentSmsForPatient(pid),
     smsValuesForPatient(pid),
+    procedureList(),
   ]);
 
   const { patient: p, cases, prescriptions, events, teeth, billing, connections, healthRecords } = data;
@@ -58,6 +61,15 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
               <Field label="Lifetime discount" value={p.lifetimeDiscount ? `${p.lifetimeDiscount}%` : "—"} />
               {p.address && <Field label="Address" value={p.address} />}
             </dl>
+            {/* Medical and drug history are what a dentist must see before anaesthetic
+                or a prescription — diabetes, a blood thinner, a penicillin allergy —
+                so they sit in the card itself, in red, not in a side box below the fold. */}
+            {(p.medicalHistory || p.drugHistory) && (
+              <dl className="mt-3 grid gap-x-6 gap-y-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm sm:grid-cols-2 dark:border-rose-500/30 dark:bg-rose-500/10">
+                {p.medicalHistory && <AlertField label="Medical history" value={p.medicalHistory} />}
+                {p.drugHistory && <AlertField label="Drug history" value={p.drugHistory} />}
+              </dl>
+            )}
           </div>
 
           {/* billing summary + actions */}
@@ -90,6 +102,13 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
         </div>
       </section>
 
+      <DentalChart
+        patientId={p.id}
+        teeth={teeth}
+        cases={cases.map((c) => ({ id: c.id, name: c.name, status: canonicalCaseStatus(c.status) }))}
+        procedures={procedures}
+      />
+
       {/* full width — the billing table carries eight columns plus an entry row */}
       <PatientBilling patientId={p.id} cases={cases} lifetimeDiscount={p.lifetimeDiscount} />
 
@@ -106,8 +125,6 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
       <div className="grid gap-6 lg:grid-cols-3">
         {/* main column */}
         <div className="space-y-6 lg:col-span-2">
-          <DentalChart teeth={teeth} />
-
           {/* prescriptions */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Prescriptions</h2>
@@ -176,14 +193,10 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
 
         {/* side column */}
         <div className="space-y-6">
-          {(p.medicalHistory || p.drugHistory || p.note) && (
+          {p.note && (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">History & notes</h2>
-              <div className="space-y-3 text-sm">
-                <HistoryBlock label="Medical history" value={p.medicalHistory} />
-                <HistoryBlock label="Drug history" value={p.drugHistory} />
-                <HistoryBlock label="Note" value={p.note} />
-              </div>
+              <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Note</h2>
+              <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">{p.note}</p>
             </section>
           )}
 
@@ -277,12 +290,11 @@ function Stat({ label, value, tone }: { label: string; value: string; tone: "sla
 }
 
 
-function HistoryBlock({ label, value }: { label: string; value: string | null }) {
-  if (!value) return null;
+function AlertField({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <div className="text-xs text-slate-400 dark:text-slate-500">{label}</div>
-      <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-300">{value}</p>
+    <div className="min-w-0">
+      <dt className="text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">⚠ {label}</dt>
+      <dd className="whitespace-pre-wrap font-medium text-rose-700 dark:text-rose-300">{value}</dd>
     </div>
   );
 }

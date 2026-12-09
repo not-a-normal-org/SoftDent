@@ -45,19 +45,23 @@ export default async function PrescriptionViewPage({ params }: { params: Promise
   // A heading is printed only when something is written under it. An empty
   // "Investigation Advised" on a patient's copy reads as work skipped rather than
   // work not needed.
+  //
+  // Medical and drug history are the two a dentist must not miss (a bleeding disorder,
+  // warfarin, a penicillin allergy). A prescription written without them falls back to
+  // the patient's own record, so the history is on every copy, not only on the ones
+  // where the doctor filled it in. They print in black like the rest; the red is for
+  // the screen.
   const L = RX_LABELS[asRxLang(rx.language)];
   const notes = RX_FIELDS
     .filter((f): f is typeof f & { key: RxNoteKey } => f.key !== "advise" && f.key !== "followUpReason")
-    .map((f) => ({ key: f.key, label: L[f.key], text: rx[f.key]?.trim() ?? "" }))
+    .map((f) => {
+      const history = f.key === "medicalHistory" || f.key === "drugHistory";
+      const own = rx[f.key]?.trim() ?? "";
+      const fallback = history && p ? (p[f.key as "medicalHistory" | "drugHistory"]?.trim() ?? "") : "";
+      return { key: f.key, label: L[f.key], text: own || fallback };
+    })
     .filter((n) => n.text);
 
-  // Each heading keeps the stationery's 78pt of writing room while there is space for
-  // it. With all eleven filled that would run 300pt past the sheet, so the room is
-  // shared out instead — 49pt each at eleven, measured to leave ~30pt spare on A4 —
-  // and a full prescription still prints on one page. A section with more text than
-  // that simply grows.
-  const NOTE_ROOM_PT = 490;
-  const noteMinPt = notes.length > 1 ? Math.min(78, Math.floor(NOTE_ROOM_PT / (notes.length - 1))) : 78;
 
   // Advice picked from the clinic's list posts as "• line • line"; the post-extraction
   // instructions are seven full sentences, so each gets its own printed line. Advice
@@ -124,7 +128,7 @@ export default async function PrescriptionViewPage({ params }: { params: Promise
           </div>
 
           <div className="rx-body">
-            <div className="rx-notes" style={{ "--rx-note-min": `${noteMinPt}pt` } as React.CSSProperties}>
+            <div className="rx-notes">
               {notes.map((n) => (
                 <section key={n.key} className="rx-note">
                   <div className="rx-note-label">{n.label}</div>

@@ -321,10 +321,9 @@ function LineRow({ line, children }: { line: BillingLine; children: React.ReactN
         <tr className="group border-t border-slate-50 dark:border-slate-800/60">
           <td className="whitespace-nowrap px-3 py-2 text-slate-500 dark:text-slate-400">{fmtDate(line.treatmentDate)}</td>
           <td className="px-3 py-2 text-slate-800 dark:text-slate-200">
+            {/* the tooth reads as part of the procedure — "BMP 27" — same size, same line */}
             {line.treatmentName || "—"}
-            {line.description && (
-              <span className="block text-[11px] text-slate-400 dark:text-slate-500">{line.description}</span>
-            )}
+            {line.description && <> {line.description}</>}
           </td>
           <td className={`${cell} text-slate-700 dark:text-slate-300`}>{taka(line.totalAmount)}</td>
           <td className={`${cell} text-slate-500 dark:text-slate-400`}>{line.discountPercent ? `${line.discountPercent}%` : "—"}</td>
