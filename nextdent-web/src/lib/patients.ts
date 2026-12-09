@@ -168,6 +168,7 @@ export async function getPatientProfile(id: number) {
           lineId: l.id, caseId: c.id, caseName: c.name, caseStatus: status,
           date: l.treatmentDate ? l.treatmentDate.toISOString() : null,
           name, description: l.description, amount: l.afterDiscountAmount,
+          paid: l.amountPaid > 0 || l.payments.length > 0,
           category: toothCategory(name),
         });
       }
@@ -178,7 +179,7 @@ export async function getPatientProfile(id: number) {
         (teeth[t] ??= []).push({
           lineId: -c.id, caseId: c.id, caseName: c.name, caseStatus: status,
           date: c.createdAt.toISOString(), name: c.name?.trim() || "Case",
-          description: c.description, amount: 0, category: toothCategory(c.name),
+          description: c.description, amount: 0, paid: false, category: toothCategory(c.name),
         });
       }
     }

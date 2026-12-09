@@ -30,6 +30,7 @@ export default async function NewPrescriptionPage({ searchParams }: { searchPara
         doctors={data.doctors}
         templates={data.templates}
         medicalTerms={data.medicalTerms}
+        drugOptions={data.drugOptions}
         defaultDentistId={data.doctors[0]?.id ?? null}
         initialPatient={patient ? {
           id: patient.id, name: patient.fullName,

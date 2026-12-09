@@ -6,7 +6,8 @@
 // quadrant of scaling) — each click adds or removes one.
 
 import { startTransition, useActionState, useCallback, useEffect, useMemo, useState } from "react";
-import { addToothPlanInline, type InlineState } from "@/lib/actions/billing";
+import { addToothPlanInline, removeLineInline, type InlineState } from "@/lib/actions/billing";
+import ConfirmRemove from "@/components/ConfirmRemove";
 import {
   TOOTH_CATEGORIES, categoryMeta, dominantCategory, toothPhrase,
   type ToothCategory, type ToothEntry,
@@ -165,7 +166,26 @@ function History({ teeth, selected }: { teeth: Record<string, ToothEntry[]>; sel
                           {e.caseStatus && <span className={`rounded-full px-1.5 py-px text-[10px] ${caseStatusTone(e.caseStatus)}`}>{e.caseStatus}</span>}
                         </a>
                       </div>
-                      <span className="shrink-0 text-xs tabular-nums text-slate-400 dark:text-slate-500">{e.date ? fmtDate(e.date) : "—"}</span>
+                      <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-slate-400 dark:text-slate-500">
+                        {e.date ? fmtDate(e.date) : "—"}
+                        {/* a mistaken plan (wrong tooth, added twice) can be taken back;
+                            anything with money against it stays */}
+                        {e.lineId > 0 && !e.paid && (
+                          <ConfirmRemove
+                            title="Remove this procedure?"
+                            buttonLabel={`Remove ${e.name}`}
+                            onConfirm={() => removeLineInline(e.lineId)}
+                          >
+                            <p className="font-medium text-slate-800 dark:text-slate-200">{e.name}{e.description ? ` ${e.description}` : ""}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {e.caseName ?? `Case #${e.caseId}`}{e.caseStatus ? ` (${e.caseStatus})` : ""} · {taka(e.amount)}
+                            </p>
+                            {e.caseStatus === "Planned" && (
+                              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">If it is the last procedure in this planned case, the empty case goes too.</p>
+                            )}
+                          </ConfirmRemove>
+                        )}
+                      </span>
                     </li>
                   );
                 })}

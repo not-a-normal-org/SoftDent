@@ -54,6 +54,8 @@ export type ToothEntry = {
   name: string;
   description: string | null;
   amount: number;
+  /** money is recorded against it — such a line can be edited but not removed */
+  paid: boolean;
   category: ToothCategory;
 };
 

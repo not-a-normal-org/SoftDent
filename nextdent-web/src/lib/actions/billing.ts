@@ -427,3 +427,110 @@ export async function addToothPlanInline(patientId: number, _prev: InlineState, 
   }
   return { savedAt: Date.now() };
 }
+
+/**
+ * Remove a procedure from the patient profile or the dental chart — for fixing a
+ * mistake (wrong tooth, a plan added twice). The client asks for confirmation first.
+ *
+ * Refused once money has been recorded against the line: payments are the ledger,
+ * and a delete would take the receipt trail with it. Such a line is corrected with
+ * the pencil instead. What was removed is written into the audit log in full, so a
+ * mistaken removal can be put back by hand.
+ *
+ * A Planned case left with no procedures is removed with its last line — a plan
+ * started on the wrong tooth should not leave an empty case behind.
+ */
+export async function removeLineInline(lineId: number): Promise<InlineState & { removedCase?: boolean }> {
+  const user = await requireUser();
+  const line = await prisma.treatmentLine.findUnique({
+    where: { id: lineId },
+    include: {
+      teeth: true,
+      _count: { select: { payments: true } },
+      case: { select: { id: true, patientId: true, name: true, status: true, _count: { select: { lines: true } } } },
+    },
+  });
+  if (!line) return { error: "That procedure has already been removed." };
+  if (line._count.payments > 0 || line.amountPaid > 0) {
+    return { error: "Payments are recorded against this procedure, so it can't be removed. Edit it instead." };
+  }
+  const c = line.case;
+  const dropCase = c._count.lines === 1 && canonicalCaseStatus(c.status) === "Planned";
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.treatmentLineTooth.deleteMany({ where: { treatmentLineId: lineId } });
+      await tx.patientEvent.deleteMany({ where: { refId: lineId, eventType: "treatment", patientId: c.patientId } });
+      await tx.treatmentLine.delete({ where: { id: lineId } });
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id, entity: "line", entityId: String(lineId), action: "delete",
+          diff: {
+            caseId: c.id, caseName: c.name, patientId: c.patientId,
+            treatmentName: line.treatmentName, description: line.description,
+            treatmentDate: line.treatmentDate?.toISOString() ?? null,
+            totalAmount: line.totalAmount, discountPercent: line.discountPercent,
+            afterDiscountAmount: line.afterDiscountAmount, teeth: line.teeth.map((t) => t.toothFdi),
+          },
+        },
+      });
+      if (dropCase) {
+        await tx.treatmentCase.delete({ where: { id: c.id } });
+        await tx.auditLog.create({
+          data: { actorId: user.id, entity: "case", entityId: String(c.id), action: "delete",
+            diff: { patientId: c.patientId, name: c.name, status: c.status, reason: "last procedure removed" } },
+        });
+      }
+    });
+    revalidateBilling(c.id, c.patientId);
+  } catch (e) {
+    console.error("removeLineInline failed", e);
+    return { error: "Could not remove the procedure." };
+  }
+  return { savedAt: Date.now(), removedCase: dropCase };
+}
+
+/**
+ * Remove a whole case from the patient profile, with its procedures — for a case
+ * opened by mistake. Refused once any payment is recorded in it, for the same reason
+ * as removeLineInline; the case's contents are kept in the audit log.
+ */
+export async function removeCaseInline(caseId: number): Promise<InlineState> {
+  const user = await requireUser();
+  const c = await prisma.treatmentCase.findUnique({
+    where: { id: caseId },
+    include: { lines: { include: { teeth: true, _count: { select: { payments: true } } } } },
+  });
+  if (!c) return { error: "That case has already been removed." };
+  if (c.lines.some((l) => l._count.payments > 0 || l.amountPaid > 0)) {
+    return { error: "Payments are recorded in this case, so it can't be removed." };
+  }
+  const lineIds = c.lines.map((l) => l.id);
+  try {
+    await prisma.$transaction([
+      prisma.treatmentLineTooth.deleteMany({ where: { treatmentLineId: { in: lineIds } } }),
+      prisma.patientEvent.deleteMany({ where: { refId: { in: lineIds }, eventType: "treatment", patientId: c.patientId } }),
+      prisma.treatmentLine.deleteMany({ where: { caseId } }),
+      prisma.treatmentCase.delete({ where: { id: caseId } }),
+      prisma.auditLog.create({
+        data: {
+          actorId: user.id, entity: "case", entityId: String(caseId), action: "delete",
+          diff: {
+            patientId: c.patientId, name: c.name, status: c.status, notes: c.notes,
+            lines: c.lines.map((l) => ({
+              id: l.id, treatmentName: l.treatmentName, description: l.description,
+              treatmentDate: l.treatmentDate?.toISOString() ?? null,
+              totalAmount: l.totalAmount, discountPercent: l.discountPercent,
+              afterDiscountAmount: l.afterDiscountAmount, teeth: l.teeth.map((t) => t.toothFdi),
+            })),
+          },
+        },
+      }),
+    ]);
+    revalidateBilling(caseId, c.patientId);
+  } catch (e) {
+    console.error("removeCaseInline failed", e);
+    return { error: "Could not remove the case." };
+  }
+  return { savedAt: Date.now() };
+}

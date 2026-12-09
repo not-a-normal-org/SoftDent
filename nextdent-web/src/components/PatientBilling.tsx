@@ -3,8 +3,9 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import {
   addCaseInline, addLineInline, payLineInline, updateLineInline,
-  updateCaseInline, setCaseStatusInline, type InlineState,
+  updateCaseInline, setCaseStatusInline, removeLineInline, removeCaseInline, type InlineState,
 } from "@/lib/actions/billing";
+import ConfirmRemove from "@/components/ConfirmRemove";
 import { CASE_STATUS_VALUES, DEFAULT_CASE_STATUS, canonicalCaseStatus, caseStatusTone } from "@/lib/case-constants";
 import Combo from "@/components/Combo";
 import { afterDiscountClient } from "@/lib/billing-math";
@@ -270,7 +271,7 @@ function PayCell({ line }: { line: BillingLine }) {
  * over it would silently separate the ledger from the receipts that justify it;
  * payments stay under the + control beside it.
  */
-function LineRow({ line, children }: { line: BillingLine; children: React.ReactNode }) {
+function LineRow({ line, children, lastInPlannedCase = false }: { line: BillingLine; children: React.ReactNode; lastInPlannedCase?: boolean }) {
   const [state, action, pending] = useActionState(updateLineInline.bind(null, line.id), initial);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(line.treatmentName ?? "");
@@ -330,7 +331,7 @@ function LineRow({ line, children }: { line: BillingLine; children: React.ReactN
           <td className={`${cell} text-slate-700 dark:text-slate-300`}>{taka(line.afterDiscountAmount)}</td>
           <td className={cell}><PayCell line={line} /></td>
           <td className={`${cell} ${dueTone(readDue)}`}>{dueText(readDue)}</td>
-          <td className="px-3 py-2 text-right">
+          <td className="whitespace-nowrap px-3 py-2 text-right">
             <button
               type="button"
               onClick={startEditing}
@@ -340,6 +341,24 @@ function LineRow({ line, children }: { line: BillingLine; children: React.ReactN
             >
               ✎
             </button>
+            {/* money recorded against a line keeps it: the ledger cannot lose a receipt */}
+            {line.amountPaid === 0 && (line.payments ?? []).length === 0 && (
+              <ConfirmRemove
+                title="Remove this procedure?"
+                buttonLabel={`Remove ${line.treatmentName ?? "procedure"}`}
+                onConfirm={() => removeLineInline(line.id)}
+              >
+                <p className="font-medium text-slate-800 dark:text-slate-200">
+                  {line.treatmentName || "Procedure"}{line.description ? ` ${line.description}` : ""}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {fmtDate(line.treatmentDate)} · {taka(line.afterDiscountAmount)}
+                </p>
+                {lastInPlannedCase && (
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">It is the only procedure in this planned case, so the empty case goes too.</p>
+                )}
+              </ConfirmRemove>
+            )}
           </td>
         </tr>
         {children}
@@ -467,6 +486,21 @@ function CaseHeader({ c, billed, paid }: { c: BillingCase; billed: number; paid:
           >
             ✎
           </button>
+          {c.lines.every((l) => l.amountPaid === 0 && (l.payments ?? []).length === 0) && (
+            <ConfirmRemove
+              title="Remove this case?"
+              buttonLabel={`Remove case ${c.name ?? c.id}`}
+              className="rounded px-1 text-slate-300 transition hover:text-rose-600 dark:text-slate-600 dark:hover:text-rose-400"
+              onConfirm={() => removeCaseInline(c.id)}
+            >
+              <p className="font-medium text-slate-800 dark:text-slate-200">{c.name || `Case #${c.id}`}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {c.lines.length === 0
+                  ? "It has no procedures."
+                  : `Its ${c.lines.length} procedure${c.lines.length > 1 ? "s" : ""} will be removed too: ${c.lines.map((l) => [l.treatmentName, l.description].filter(Boolean).join(" ")).join(", ")}.`}
+              </p>
+            </ConfirmRemove>
+          )}
         </div>
       </div>
 
@@ -545,7 +579,8 @@ export default function PatientBilling({
                           (a, b) => +new Date(a.paidAt) - +new Date(b.paidAt)
                         );
                         return (
-                          <LineRow key={l.id} line={l}>
+                          <LineRow key={l.id} line={l}
+                            lastInPlannedCase={c.lines.length === 1 && canonicalCaseStatus(c.status) === "Planned"}>
                             {/* Instalments against this treatment, oldest first, with a
                                 running balance — so "৳1,000 on day one, ৳2,000 on day
                                 two" is visible rather than collapsed into one total. */}

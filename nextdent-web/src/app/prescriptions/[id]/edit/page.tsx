@@ -29,6 +29,7 @@ export default async function EditPrescriptionPage({ params }: { params: Promise
         doctors={data.doctors}
         templates={data.templates}
         medicalTerms={data.medicalTerms}
+        drugOptions={data.drugOptions}
       />
     </div>
   );

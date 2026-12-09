@@ -6,7 +6,7 @@ import { saveRx, type RxFormState } from "@/lib/actions/prescriptions";
 import { toDateInput } from "@/lib/format";
 import DrugPicker, { type Drug } from "@/components/DrugPicker";
 import PatientPicker from "@/components/PatientPicker";
-import Combo from "@/components/Combo";
+import Combo, { type ComboOption } from "@/components/Combo";
 import { GENDERS } from "@/lib/patient-constants";
 import { composeDrug } from "@/lib/drug-format";
 import { RX_FIELDS, type RxField, type RxFieldKey } from "@/lib/rx-fields";
@@ -55,16 +55,19 @@ const FOLLOW_UP = CLINICAL.find((c) => c.key === "followUpReason")!;
 // to stay out of the hidden-input loop below or the value would arrive twice.
 const PICKED = new Set<RxFieldKey>(["drugHistory", ...(Object.keys(RX_VOCAB) as RxFieldKey[])]);
 
-const DOSE_PRESETS = ["১+০+১", "১+১+১", "০+০+১", "১+০+০", "½+০+½"];
-const MEAL_PRESETS = ["খাবার পর খাবেন", "খাবার আগে খাবেন", "খাবার সাথে খাবেন"];
-const DURATION_PRESETS = ["৩ দিন", "৫ দিন", "৭ দিন", "১০ দিন", "১৪ দিন", "চলবে"];
+// Fallbacks only, for a database with no history yet. The real lists come from the
+// clinic's own data (getRxEditorData → drugOptions) and use the clinic's spelling.
+const DOSE_PRESETS = ["১+০+১", "১+১+১", "০+০+১", "১+০+০"];
+const MEAL_PRESETS = ["খাবার পর", "খাবার আগে", "খাবার ৩০ মিনিট পূর্বে"];
+const DURATION_PRESETS = ["০৩ দিন", "০৫ দিন", "০৭ দিন", "১৫ দিন", "চলবে"];
+type DrugLineOptions = Record<"dose" | "meal" | "duration", ComboOption[]>;
 
 const initial: RxFormState = {};
 const inputCls =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500";
 
 export default function RxEditor({
-  rx, initialPatient, doctors, templates, defaultDentistId, medicalTerms = [],
+  rx, initialPatient, doctors, templates, defaultDentistId, medicalTerms = [], drugOptions,
 }: {
   rx?: RxLike;
   initialPatient?: RxPatient | null;
@@ -72,7 +75,12 @@ export default function RxEditor({
   templates: Template[];
   defaultDentistId?: number | null;
   medicalTerms?: string[];
+  /** dose / meal / duration dropdowns, from the clinic's lists and past prescriptions */
+  drugOptions?: DrugLineOptions;
 }) {
+  const doseOptions = drugOptions?.dose.length ? drugOptions.dose : DOSE_PRESETS;
+  const mealOptions = drugOptions?.meal.length ? drugOptions.meal : MEAL_PRESETS;
+  const durationOptions = drugOptions?.duration.length ? drugOptions.duration : DURATION_PRESETS;
   const [state, action, pending] = useActionState(saveRx, initial);
   const editing = !!rx;
 
@@ -380,15 +388,15 @@ export default function RxEditor({
                   <div className="grid flex-1 gap-2 sm:grid-cols-12">
                     <input value={l.drug} onChange={(e) => updateLine(i, { drug: e.target.value })} placeholder="Drug" className={`sm:col-span-5 ${inputCls}`} />
                     <div className="sm:col-span-3">
-                      <Combo options={DOSE_PRESETS} value={l.dose} onChange={(v) => updateLine(i, { dose: v })}
+                      <Combo options={doseOptions} value={l.dose} onChange={(v) => updateLine(i, { dose: v })}
                         allowCustom placeholder="Dose ১+০+১" aria-label="Dose" className={inputCls} />
                     </div>
                     <div className="sm:col-span-2">
-                      <Combo options={MEAL_PRESETS} value={l.meal} onChange={(v) => updateLine(i, { meal: v })}
+                      <Combo options={mealOptions} value={l.meal} onChange={(v) => updateLine(i, { meal: v })}
                         allowCustom placeholder="Meal" aria-label="Meal" className={inputCls} />
                     </div>
                     <div className="sm:col-span-2">
-                      <Combo options={DURATION_PRESETS} value={l.duration} onChange={(v) => updateLine(i, { duration: v })}
+                      <Combo options={durationOptions} value={l.duration} onChange={(v) => updateLine(i, { duration: v })}
                         allowCustom placeholder="Duration" aria-label="Duration" className={inputCls} />
                     </div>
                   </div>

@@ -159,18 +159,81 @@ export function getPrescription(id: number) {
 
 /** Options + context for the Rx editor. */
 export async function getRxEditorData() {
-  const [doctors, templates, settings, medicalTerms] = await Promise.all([
+  const [doctors, templates, settings, medicalTerms, dose, meal, duration] = await Promise.all([
     prisma.doctor.findMany({ include: { person: true }, orderBy: { id: "asc" } }),
     prisma.rxTemplate.findMany({ orderBy: { name: "asc" }, include: { drugs: { orderBy: { sortOrder: "asc" } } } }),
     prisma.clinicSetting.findFirst(),
     medicalHistoryTerms(),
+    drugLineOptions("dose"),
+    drugLineOptions("meal"),
+    drugLineOptions("duration"),
   ]);
   return {
     doctors: doctors.map((d) => ({ id: d.id, name: d.person.fullName })),
     templates,
     defaultRxType: settings?.defaultRxType ?? "Body",
     medicalTerms,
+    drugOptions: { dose, meal, duration },
   };
+}
+
+export type DrugLineOption = { value: string; label: string; hint?: string };
+export type DrugLineOptions = Record<"dose" | "meal" | "duration", DrugLineOption[]>;
+
+// whitelisted identifiers: the field name never reaches SQL from user input
+const DRUG_LINE_COLS = {
+  dose: { line: "dose", snippet: "drugDose", order: "drugDoseSortOrder" },
+  meal: { line: "meal", snippet: "drugMeal", order: "drugMealSortOrder" },
+  duration: { line: "duration", snippet: "drugDuration", order: "drugDurationSortOrder" },
+} as const;
+
+/**
+ * The dose / meal / duration dropdowns on a prescription's medicine rows.
+ *
+ * First the clinic's own lists from the legacy app (RxSnippet), in the order the
+ * clinic set there — "১+০+০, ০+০+১, ১+১+১ …", the gargle, the suppository, the
+ * syrup and injection doses. Then every other wording that has actually been written
+ * on a prescription or a template, most used first. Spacing and case variants fold
+ * together ("১   চামুচ" is "১ চামুচ"), shown in their commonest spelling.
+ *
+ * Because past prescriptions feed the list, anything a doctor types by hand is offered
+ * from the next prescription on — nothing else has to remember it.
+ */
+async function drugLineOptions(field: keyof typeof DRUG_LINE_COLS): Promise<DrugLineOption[]> {
+  const c = DRUG_LINE_COLS[field];
+  const line = Prisma.raw(`"${c.line}"`);
+  const snip = Prisma.raw(`"${c.snippet}"`);
+  const ord = Prisma.raw(`"${c.order}"`);
+  const rows = await prisma.$queryRaw<{ value: string; n: number; legacy: boolean }[]>`
+    WITH legacy AS (
+      SELECT DISTINCT ON (k) k, v, ord FROM (
+        SELECT lower(regexp_replace(trim(${snip}), '\s+', ' ', 'g')) AS k,
+               regexp_replace(trim(${snip}), '\s+', ' ', 'g') AS v,
+               COALESCE(${ord}, 100000) AS ord
+        FROM "RxSnippet" WHERE trim(COALESCE(${snip}, '')) <> ''
+      ) x ORDER BY k, ord
+    ),
+    written AS (
+      SELECT regexp_replace(trim(${line}), '\s+', ' ', 'g') AS v FROM "PrescriptionDrug"
+      WHERE trim(COALESCE(${line}, '')) <> ''
+      UNION ALL
+      SELECT regexp_replace(trim(${line}), '\s+', ' ', 'g') FROM "RxTemplateDrug"
+      WHERE trim(COALESCE(${line}, '')) <> ''
+    ),
+    used AS (
+      SELECT k, (array_agg(v ORDER BY cnt DESC, v))[1] AS v, SUM(cnt)::int AS n FROM (
+        SELECT lower(v) AS k, v, COUNT(*) AS cnt FROM written GROUP BY v
+      ) y GROUP BY k
+    )
+    SELECT COALESCE(l.v, u.v) AS value, COALESCE(u.n, 0) AS n, (l.k IS NOT NULL) AS legacy
+    FROM legacy l FULL JOIN used u ON u.k = l.k
+    ORDER BY l.ord NULLS LAST, n DESC, value
+    LIMIT 150`;
+  return rows.map((r) => ({
+    value: r.value,
+    label: r.value,
+    hint: r.n ? `used ${r.n.toLocaleString()}×` : undefined,
+  }));
 }
 
 /** Clinic letterhead (header/footer) for the printed prescription. */
