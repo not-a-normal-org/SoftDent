@@ -48,11 +48,28 @@ function applyPrintMode(on: boolean, topMm: number, bottomMm: number) {
  * the input ref and to <html> keeps that out of the render path and avoids a
  * server/client hydration mismatch on the checkbox.
  */
+/**
+ * Safari on iPad (and iPhone) prints every web page with its own header and footer —
+ * the address and the date — and ignores the sheet's A4 @page rule, so the prescription
+ * spills onto a second page. There it prints the server-made PDF instead (see
+ * app/prescriptions/[id]/pdf). iPadOS reports itself as a Mac, so touch support is
+ * what gives it away.
+ */
+function isAppleMobile(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 export default function RxPrintMode({
+  rxId,
+  forceMode,
   defaultBodyOnly,
   topMm,
   bottomMm,
 }: {
+  rxId: number;
+  /** set by the PDF renderer, which has no stored preference: wins over everything */
+  forceMode?: "body" | "full";
   defaultBodyOnly: boolean;
   topMm: number;
   bottomMm: number;
@@ -60,13 +77,18 @@ export default function RxPrintMode({
   const ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    let stored: string | null = null;
-    try {
-      stored = localStorage.getItem(KEY);
-    } catch {
-      // private window or blocked storage — fall back to the clinic default
+    let on: boolean;
+    if (forceMode) {
+      on = forceMode === "body";
+    } else {
+      let stored: string | null = null;
+      try {
+        stored = localStorage.getItem(KEY);
+      } catch {
+        // private window or blocked storage — fall back to the clinic default
+      }
+      on = stored === null ? defaultBodyOnly : stored === "1";
     }
-    const on = stored === null ? defaultBodyOnly : stored === "1";
     if (ref.current) ref.current.checked = on;
     applyPrintMode(on, topMm, bottomMm);
 
@@ -74,7 +96,20 @@ export default function RxPrintMode({
       document.documentElement.classList.remove("rx-body-only");
       document.getElementById(STYLE_ID)?.remove();
     };
-  }, [defaultBodyOnly, topMm, bottomMm]);
+  }, [forceMode, defaultBodyOnly, topMm, bottomMm]);
+
+  // the PDF in the format currently ticked
+  const pdfUrl = () => `/prescriptions/${rxId}/pdf?mode=${ref.current?.checked ? "body" : "full"}`;
+
+  function print() {
+    if (isAppleMobile()) {
+      // same tab: a new tab opened after a tap is often blocked, and the iPad's own
+      // Share → Print on the PDF is one tap from there
+      window.location.href = pdfUrl();
+      return;
+    }
+    window.print();
+  }
 
   function onToggle(on: boolean) {
     applyPrintMode(on, topMm, bottomMm);
@@ -101,10 +136,19 @@ export default function RxPrintMode({
         Pre-printed letterhead
       </label>
       <button
-        onClick={() => window.print()}
+        type="button"
+        onClick={() => window.open(pdfUrl(), "_blank", "noopener")}
+        title="Open the prescription as a PDF, to save, share or print"
+        className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+      >
+        PDF
+      </button>
+      <button
+        type="button"
+        onClick={print}
         className="rounded-lg bg-teal-600 px-4 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-teal-700"
       >
-        🖨 Print / PDF
+        🖨 Print
       </button>
     </div>
   );

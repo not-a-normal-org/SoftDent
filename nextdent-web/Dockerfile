@@ -30,10 +30,21 @@ RUN npm run build
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+# Headless Chromium for /prescriptions/[id]/pdf (src/lib/pdf-render.ts): iPad Safari
+# can't print the sheet cleanly, so it prints a PDF made here instead. Liberation Serif
+# is the metric-compatible stand-in for the sheet's Times New Roman; the Bangla font is
+# a web font the app serves itself.
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
+ENV CHROMIUM_PATH=/usr/bin/chromium
 RUN groupadd --gid 1001 nodejs && useradd --uid 1001 --gid nodejs --create-home nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Next's file tracing copies only the playwright-core files it sees imported and misses
+# ones the package reads at run time (browsers.json), so the PDF route failed in the
+# image. The package has no dependencies, so the whole of it is copied in.
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/playwright-core ./node_modules/playwright-core
 USER nextjs
 EXPOSE 3000
 # server.js is emitted by Next's standalone output

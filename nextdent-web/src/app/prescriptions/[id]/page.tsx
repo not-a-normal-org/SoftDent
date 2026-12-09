@@ -12,9 +12,18 @@ import { RX_LABELS, asRxLang, type RxNoteKey } from "@/lib/rx-language";
 import { RX_FIELDS } from "@/lib/rx-fields";
 import { parseTerms } from "@/lib/history-terms";
 
-export default async function PrescriptionViewPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PrescriptionViewPage({
+  params, searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ mode?: string }>;
+}) {
   await requireUser();
   const { id } = await params;
+  // ?mode=body|full fixes the print format — the PDF renderer passes it, since it has
+  // no stored preference of its own (see RxPrintMode)
+  const { mode } = await searchParams;
+  const forceMode = mode === "body" || mode === "full" ? mode : undefined;
   const rid = Number.parseInt(id, 10);
   if (Number.isNaN(rid)) notFound();
 
@@ -75,8 +84,18 @@ export default async function PrescriptionViewPage({ params }: { params: Promise
   // sentence — the suppository directions, the post-extraction advice — from wrapping.
   const keepUnits = (t: string) => t.replace(/([0-9\u09E6-\u09EF])[ \t]+(?=\S)/g, "$1\u00A0");
 
+  // The PDF renderer asks for a format in the URL. Apply it in the server HTML itself
+  // rather than waiting for RxPrintMode's effect, so the PDF can never be taken before
+  // the page has hydrated (which printed the letterhead on "body" PDFs).
+  const topMm = clinic.settings?.rxBodyTopMm ?? 45;
+  const bottomMm = clinic.settings?.rxBodyBottomMm ?? 20;
+  const forcedPageCss = forceMode === "body"
+    ? `@page { size: A4; margin: ${topMm}mm 0 ${bottomMm}mm 0; }`
+    : forceMode === "full" ? "@page { size: A4; margin: 0; }" : null;
+
   return (
-    <div className="space-y-4">
+    <div className={forceMode === "body" ? "rx-body-only space-y-4" : "space-y-4"}>
+      {forcedPageCss && <style>{forcedPageCss}</style>}
       {/* action bar (hidden when printing) */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <Link href="/prescriptions" className="text-sm text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400">← All prescriptions</Link>
@@ -87,9 +106,11 @@ export default async function PrescriptionViewPage({ params }: { params: Promise
             <button className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-rose-600 hover:bg-rose-50 dark:border-slate-700 dark:hover:bg-rose-500/10">Delete</button>
           </form>
           <RxPrintMode
+            rxId={rx.id}
+            forceMode={forceMode}
             defaultBodyOnly={defaultBodyOnly}
-            topMm={clinic.settings?.rxBodyTopMm ?? 45}
-            bottomMm={clinic.settings?.rxBodyBottomMm ?? 20}
+            topMm={topMm}
+            bottomMm={bottomMm}
           />
         </div>
       </div>
