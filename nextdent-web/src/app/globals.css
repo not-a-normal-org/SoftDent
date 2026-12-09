@@ -132,10 +132,10 @@ body {
 .rx-side { margin: 9pt 0 0 14pt; padding-top: 7pt; background: var(--rx-hline) top / 100% 1px no-repeat; }
 .rx-mark { width: 35.5pt; height: auto; }
 .rx-meds ol { margin: 8pt 0 0 14pt; }
-.rx-drug { display: flex; gap: 8pt; margin-bottom: 4pt; }
+.rx-drug { display: flex; gap: 8pt; margin-bottom: 2.5pt; }
 .rx-drug-num { width: 12pt; flex: none; text-align: right; }
-.rx-drug-name { font-size: 12pt; font-weight: 700; line-height: 1.15; }
-.rx-dosing { font-size: 11pt; line-height: 1.1; margin-top: 1pt; }
+.rx-drug-name { font-size: 12pt; font-weight: 700; line-height: 1.05; }
+.rx-dosing { font-size: 11pt; line-height: 1.05; }
 /* Dosing mixes English with Bangla: Latin stays in the sheet's Times, and only the
    Bengali glyphs (which Times lacks) fall through to the Bengali face. */
 .rx-paper .bn { font-family: "Times New Roman", Times, var(--font-bengali), serif; }
