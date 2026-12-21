@@ -4,9 +4,14 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
-import { fromDateInput } from "@/lib/format";
+import { findUnitConflicts } from "@/lib/appointments";
+import { fmtTime, fromDateInput } from "@/lib/format";
 
-export type ApptFormState = { error?: string };
+export type ApptFormState = {
+  error?: string;
+  /** Not saved: the unit is already taken. `slot` is the booking that was checked. */
+  conflict?: { slot: string; unit: string; with: { id: number; name: string; time: string }[] };
+};
 
 const str = (fd: FormData, k: string) => {
   const s = String(fd.get(k) ?? "").trim();
@@ -72,8 +77,34 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
   });
 
   try {
+    const before = id
+      ? await prisma.appointment.findUnique({
+          where: { id },
+          select: { patientId: true, allocatedUnit: true, startsAt: true, endsAt: true, status: true },
+        })
+      : null;
+
+    // A warning, not a rule: the clinic does double-book on purpose. Editing a note or a
+    // status on a booking that already holds its slot is not worth asking about again.
+    const holdsSlot = !!before && before.status !== "CANCELLED" && before.allocatedUnit === data.allocatedUnit
+      && +(before.startsAt ?? 0) === +(startsAt ?? 0) && +(before.endsAt ?? 0) === +(endsAt ?? 0);
+    if (data.allocatedUnit && startsAt && str(fd, "startTime") && data.status !== "CANCELLED" && !holdsSlot) {
+      const conflicts = await findUnitConflicts({ id, unit: data.allocatedUnit, startsAt, endsAt });
+      // Only the bookings the user was shown are accepted, so one made by a colleague
+      // since the warning appeared is still raised.
+      const accepted = new Set((str(fd, "acceptedConflicts") ?? "").split(",").map(Number));
+      if (conflicts.some((c) => !accepted.has(c.id))) {
+        return {
+          conflict: {
+            slot: str(fd, "slot") ?? "",
+            unit: data.allocatedUnit,
+            with: conflicts.map((c) => ({ id: c.id, name: c.name, time: `${fmtTime(c.startsAt)} – ${fmtTime(c.endsAt)}` })),
+          },
+        };
+      }
+    }
+
     if (id) {
-      const before = await prisma.appointment.findUnique({ where: { id }, select: { patientId: true } });
       await prisma.appointment.update({ where: { id }, data });
       if (before && before.patientId === null && patientId) await addToTimeline(patientId, id);
       await prisma.auditLog.create({ data: { actorId: user.id, entity: "appointment", entityId: String(id), action: "update" } });

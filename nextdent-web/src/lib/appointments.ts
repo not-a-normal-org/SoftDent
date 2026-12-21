@@ -204,6 +204,39 @@ export function getAppointment(id: number) {
   return prisma.appointment.findUnique({ where: { id }, include: apptInclude });
 }
 
+/**
+ * Other bookings holding `unit` at any point between `startsAt` and `endsAt`, earliest
+ * first. Back-to-back bookings do not clash, and a cancelled one has freed the chair.
+ */
+export async function findUnitConflicts(b: { id: number | null; unit: string; startsAt: Date; endsAt: Date | null }) {
+  const { start, end } = dayRange(b.startsAt);
+  const [sameDay, settings] = await Promise.all([
+    prisma.appointment.findMany({
+      where: {
+        appointmentDate: { gte: start, lt: end },
+        allocatedUnit: b.unit,
+        // midnight is how a booking with no start time is stored; it holds no slot
+        startsAt: { gt: start },
+        // spelled out because `not` alone also drops null, which reads as Pending
+        OR: [{ status: null }, { status: { not: "CANCELLED" } }],
+        ...(b.id ? { id: { not: b.id } } : {}),
+      },
+      select: { id: true, startsAt: true, endsAt: true, guestName: true, patient: { select: { fullName: true } } },
+      orderBy: apptOrder,
+    }),
+    prisma.clinicSetting.findFirst({ select: { slotMinutes: true } }),
+  ]);
+  const slotMs = (settings?.slotMinutes ?? 30) * 60_000;
+  // a missing end, or one not after the start, counts as a single slot
+  const endOf = (s: Date, e: Date | null) => (e && +e > +s ? +e : +s + slotMs);
+  const from = +b.startsAt, to = endOf(b.startsAt, b.endsAt);
+  return sameDay.flatMap((o) => {
+    const oStart = +o.startsAt!, oEnd = endOf(o.startsAt!, o.endsAt);
+    if (oStart >= to || oEnd <= from) return [];
+    return [{ id: o.id, name: o.patient?.fullName ?? o.guestName ?? "Unnamed", startsAt: new Date(oStart), endsAt: new Date(oEnd) }];
+  });
+}
+
 // generate "HH:MM" slot start times from open→close at slot-minute steps
 function buildSlots(open: string, close: string, minutes: number): string[] {
   const [oh, om] = open.split(":").map(Number);

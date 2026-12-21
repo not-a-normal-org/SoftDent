@@ -43,6 +43,10 @@ export default function AppointmentForm({
   const [guest, setGuest] = useState(!!appt && !initialPatient);
   const [guestName, setGuestName] = useState(appt?.guestName ?? "");
   const [guestPhone, setGuestPhone] = useState(appt?.guestPhone ?? "");
+  const [unit, setUnit] = useState(appt?.allocatedUnit ?? units[0] ?? "");
+  // held in state because React clears uncontrolled fields after every submit, and a
+  // warning or an error brings the user back to this form
+  const [note, setNote] = useState(appt?.note ?? "");
   const editing = !!appt;
 
   const slots = schedule?.slots ?? [];
@@ -90,9 +94,15 @@ export default function AppointmentForm({
   const dow = date ? new Date(`${date}T00:00`).getDay() : -1;
   const closedDay = schedule && dow >= 0 && !schedule.workingDays.includes(dow);
 
+  // the warning is about one slot; moving the booking elsewhere makes it out of date
+  const slot = [date, start, end, unit].join("|");
+  const conflict = state.conflict?.slot === slot ? state.conflict : null;
+
   return (
     <form action={action} className="space-y-6">
       {editing && <input type="hidden" name="id" value={appt!.id} />}
+      <input type="hidden" name="slot" value={slot} />
+      <input type="hidden" name="acceptedConflicts" value={conflict?.with.map((c) => c.id).join(",") ?? ""} />
       <input type="hidden" name="patientId" value={patient?.id ?? ""} />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -146,7 +156,7 @@ export default function AppointmentForm({
 
           <label className="block">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Chair / unit</span>
-            <Combo name="allocatedUnit" options={units} defaultValue={appt?.allocatedUnit ?? units[0] ?? ""}
+            <Combo name="allocatedUnit" options={units} value={unit} onChange={setUnit}
               placeholder="Choose a chair…" emptyLabel="—" aria-label="Chair / unit" className={inputCls} />
           </label>
 
@@ -187,16 +197,26 @@ export default function AppointmentForm({
 
           <label className="block sm:col-span-2">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Note</span>
-            <textarea name="note" defaultValue={appt?.note ?? ""} rows={2} className={inputCls} />
+            <textarea name="note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputCls} />
           </label>
         </div>
       </section>
 
       {state.error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" role="alert">{state.error}</p>}
 
+      {conflict && (
+        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+          <p className="font-medium">⚠ {conflict.unit} is already booked at this time</p>
+          <ul className="mt-1 list-disc pl-5">
+            {conflict.with.map((c) => <li key={c.id}>{c.time}: {c.name}</li>)}
+          </ul>
+          <p className="mt-1">Not saved yet. Change the time or unit, or {editing ? "save" : "book"} it anyway.</p>
+        </div>
+      )}
+
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={pending} className="rounded-lg bg-teal-600 px-5 py-2.5 font-medium text-white shadow-sm transition hover:bg-teal-700 disabled:opacity-60">
-          {pending ? "Saving…" : editing ? "Save changes" : "Book appointment"}
+        <button type="submit" disabled={pending} className={`rounded-lg px-5 py-2.5 font-medium text-white shadow-sm transition disabled:opacity-60 ${conflict ? "bg-amber-700 hover:bg-amber-800" : "bg-teal-600 hover:bg-teal-700"}`}>
+          {pending ? "Saving…" : conflict ? (editing ? "Save anyway" : "Book anyway") : editing ? "Save changes" : "Book appointment"}
         </button>
         <Link href="/appointments" className="text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">Cancel</Link>
       </div>
