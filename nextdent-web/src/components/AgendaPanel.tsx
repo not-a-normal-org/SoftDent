@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { fmtDate, fmtTime, initials } from "@/lib/format";
 import { statusMeta } from "@/lib/appointment-constants";
+import GuestBadge from "@/components/GuestBadge";
 
 type Appt = {
   id: number;
@@ -8,16 +9,19 @@ type Appt = {
   appointmentDate: Date | null;
   status: string | null;
   allocatedUnit: string | null;
-  patient: { id: number; fullName: string };
+  /** null for someone booked without a patient record: guestName says who it is */
+  patient: { id: number; fullName: string } | null;
+  guestName: string | null;
   doctor: { person: { fullName: string } } | null;
 };
 
 function Row({ appt }: { appt: Appt }) {
   const s = statusMeta(appt.status);
+  const name = appt.patient?.fullName ?? appt.guestName ?? "—";
   return (
     <li>
       <Link
-        href={`/patients/${appt.patient.id}`}
+        href={appt.patient ? `/patients/${appt.patient.id}` : `/appointments/${appt.id}/edit`}
         className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
       >
         {/* w-20, not w-14: "10:30 AM" does not fit the width "10:30" needed */}
@@ -25,11 +29,11 @@ function Row({ appt }: { appt: Appt }) {
           {fmtTime(appt.startsAt) || "—"}
         </span>
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-teal-50 text-[11px] font-semibold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
-          {initials(appt.patient.fullName)}
+          {initials(name)}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-            {appt.patient.fullName}
+            {name} {!appt.patient && <GuestBadge />}
           </span>
           <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
             {[appt.doctor?.person.fullName, appt.allocatedUnit].filter(Boolean).join(" · ") || "Unassigned"}

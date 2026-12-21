@@ -8,6 +8,7 @@ import { toDateInput, fmtDate, fmtTime, fromDateInput } from "@/lib/format";
 import { statusMeta } from "@/lib/appointment-constants";
 import { clinicToday, parseRange, rangeDates, rangeLabel, rangeQuery, weekday } from "@/lib/date-range";
 import DateRangePicker from "@/components/DateRangePicker";
+import GuestBadge from "@/components/GuestBadge";
 import MissedAppointments from "@/components/MissedAppointments";
 import Pager from "@/components/Pager";
 
@@ -30,7 +31,7 @@ const quickBtn = {
 };
 
 function ApptRow({ appt, showDate = false, quick = false }: { appt: Appt; showDate?: boolean; quick?: boolean }) {
-  const name = appt.patient?.fullName ?? "—";
+  const name = appt.patient?.fullName ?? appt.guestName ?? "—";
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
       {/* w-36, not w-24: the 12-hour range "3:30 PM–4:00 PM" needs the width. On a
@@ -43,7 +44,13 @@ function ApptRow({ appt, showDate = false, quick = false }: { appt: Appt; showDa
       <div className="min-w-0 grow basis-full sm:basis-0">
         {appt.patient ? (
           <Link href={`/patients/${appt.patient.id}`} className="text-sm font-medium text-slate-900 hover:text-teal-700 dark:text-slate-100 dark:hover:text-teal-400">{name}</Link>
-        ) : <span className="text-sm text-slate-500">{name}</span>}
+        ) : (
+          <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-slate-900 dark:text-slate-100">
+            {name} <GuestBadge />
+            {/* not in the narrow Upcoming column, where it runs into the status */}
+            {!showDate && appt.guestPhone && <a href={`tel:${appt.guestPhone}`} className="text-xs font-normal text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400">{appt.guestPhone}</a>}
+          </span>
+        )}
         <div className="text-xs text-slate-500 dark:text-slate-400">
           {appt.allocatedUnit ?? "—"}{appt.doctor ? ` · ${appt.doctor.person.fullName}` : ""}{appt.note ? ` · ${appt.note}` : ""}
         </div>
@@ -76,11 +83,13 @@ function MissedCard({ m, showDate }: { m: MissedRow; showDate: boolean }) {
         </div>
         <StatusBadge status={m.status} />
       </div>
-      <Link href={`/patients/${m.patientId}`} className="mt-1.5 truncate text-sm font-medium text-slate-900 hover:text-teal-700 dark:text-slate-100 dark:hover:text-teal-400">
-        {m.patientName}
-      </Link>
+      {m.patientId ? (
+        <Link href={`/patients/${m.patientId}`} className="mt-1.5 truncate text-sm font-medium text-slate-900 hover:text-teal-700 dark:text-slate-100 dark:hover:text-teal-400">
+          {m.patientName}
+        </Link>
+      ) : <span className="mt-1.5 truncate text-sm font-medium text-slate-900 dark:text-slate-100">{m.patientName}</span>}
       <div className="truncate text-xs text-slate-500 dark:text-slate-400">
-        #{m.patientId}
+        {m.patientId ? `#${m.patientId}` : <GuestBadge />}
         {m.phone && <> · <a href={`tel:${m.phone}`} className="hover:text-teal-700 dark:hover:text-teal-400">{m.phone}</a></>}
       </div>
       <div className="truncate text-xs text-slate-500 dark:text-slate-400">

@@ -228,8 +228,12 @@ model Appointment {
   id              Int       @id @default(autoincrement())
   doctor          Doctor?   @relation(fields: [doctorId], references: [id])
   doctorId        Int?
-  patient         Patient   @relation(fields: [patientId], references: [id])
-  patientId       Int
+  /// Null for someone booked before being registered: guestName then says who it is.
+  /// The database requires one or the other (Appointment_patient_or_guest).
+  patient         Patient?  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  patientId       Int?
+  guestName       String?
+  guestPhone      String?
   allocatedUnit   String?
   statusCode      Int? // legacy AppointmentStatusID — meaning TBD (data-model §7)
   status          String?

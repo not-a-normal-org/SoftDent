@@ -35,9 +35,13 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
   const user = await requireUser();
 
   const id = int(fd, "id");
-  const patientId = int(fd, "patientId");
+  // booked for someone with no patient record: the name and phone go on the booking
+  const guest = str(fd, "guest") === "1";
+  const patientId = guest ? null : int(fd, "patientId");
+  const guestName = guest ? str(fd, "guestName") : null;
   const dateStr = str(fd, "appointmentDate");
-  if (!patientId) return { error: "Select a patient." };
+  if (guest && !guestName) return { error: "Enter the person's name." };
+  if (!guest && !patientId) return { error: "Select a patient." };
   if (!dateStr) return { error: "Pick a date." };
 
   const startsAt = combine(dateStr, str(fd, "startTime"));
@@ -51,6 +55,8 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
 
   const data = {
     patientId,
+    guestName,
+    guestPhone: guest ? str(fd, "guestPhone") : null,
     doctorId: int(fd, "doctorId"),
     allocatedUnit: str(fd, "allocatedUnit"),
     appointmentDate: combine(dateStr, null),
@@ -60,15 +66,20 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
     note: str(fd, "note"),
   };
 
+  // the patient's timeline; a guest has none until the booking is moved to their record
+  const addToTimeline = (pid: number, refId: number) => prisma.patientEvent.create({
+    data: { patientId: pid, eventType: "appointment", refId, occurredAt: startsAt ?? data.appointmentDate ?? new Date(), summary: `Appointment${data.allocatedUnit ? ` (${data.allocatedUnit})` : ""}` },
+  });
+
   try {
     if (id) {
+      const before = await prisma.appointment.findUnique({ where: { id }, select: { patientId: true } });
       await prisma.appointment.update({ where: { id }, data });
+      if (before && before.patientId === null && patientId) await addToTimeline(patientId, id);
       await prisma.auditLog.create({ data: { actorId: user.id, entity: "appointment", entityId: String(id), action: "update" } });
     } else {
       const appt = await prisma.appointment.create({ data });
-      await prisma.patientEvent.create({
-        data: { patientId, eventType: "appointment", refId: appt.id, occurredAt: startsAt ?? data.appointmentDate ?? new Date(), summary: `Appointment${data.allocatedUnit ? ` (${data.allocatedUnit})` : ""}` },
-      });
+      if (patientId) await addToTimeline(patientId, appt.id);
       await prisma.auditLog.create({ data: { actorId: user.id, entity: "appointment", entityId: String(appt.id), action: "create" } });
     }
   } catch (e) {

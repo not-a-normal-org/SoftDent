@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { DateRangeControl } from "@/components/DateRangePicker";
+import GuestBadge from "@/components/GuestBadge";
 import { CLOSED_STATUSES, STATUSES, statusMeta, type StatusKey } from "@/lib/appointment-constants";
 import { fmtDate, fmtTime } from "@/lib/format";
 import { rangeLabel, type DateRange } from "@/lib/date-range";
@@ -12,7 +13,7 @@ type Dir = "asc" | "desc";
 type Row = {
   id: number; appointmentDate: string | null; startsAt: string | null; endsAt: string | null;
   status: StatusKey; allocatedUnit: string | null; note: string | null;
-  patientId: number; patientName: string; phone: string | null; doctorId: number | null; doctorName: string | null;
+  patientId: number | null; patientName: string; phone: string | null; doctorId: number | null; doctorName: string | null;
 };
 type Result = { rows: Row[]; total: number; all: number; counts: Partial<Record<StatusKey, number>>; page: number; pages: number };
 type Query = { q: string; range: DateRange | null; doctor: string; status: StatusKey | ""; sort: Sort; dir: Dir; page: number };
@@ -223,11 +224,13 @@ export default function MissedAppointments({ doctors, today, range = null, label
                       {r.startsAt && <span className="text-slate-400 dark:text-slate-500"> · {fmtTime(r.startsAt)}</span>}
                     </div>
                     <div className="min-w-0">
-                      <Link href={`/patients/${r.patientId}`} className="block truncate text-sm font-medium text-slate-900 hover:text-teal-700 dark:text-slate-100 dark:hover:text-teal-400">
-                        {r.patientName}
-                      </Link>
+                      {r.patientId ? (
+                        <Link href={`/patients/${r.patientId}`} className="block truncate text-sm font-medium text-slate-900 hover:text-teal-700 dark:text-slate-100 dark:hover:text-teal-400">
+                          {r.patientName}
+                        </Link>
+                      ) : <span className="block truncate text-sm font-medium text-slate-900 dark:text-slate-100">{r.patientName}</span>}
                       <div className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        #{r.patientId}
+                        {r.patientId ? `#${r.patientId}` : <GuestBadge />}
                         {r.phone && <> · <a href={`tel:${r.phone}`} className="hover:text-teal-700 dark:hover:text-teal-400">{r.phone}</a></>}
                       </div>
                     </div>

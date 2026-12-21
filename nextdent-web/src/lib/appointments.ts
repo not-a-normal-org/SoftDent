@@ -67,7 +67,8 @@ export type MissedRow = {
   status: StatusKey;
   allocatedUnit: string | null;
   note: string | null;
-  patientId: number;
+  /** null for someone booked without a patient record */
+  patientId: number | null;
   patientName: string;
   phone: string | null;
   doctorId: number | null;
@@ -94,10 +95,19 @@ const STATUS_KEY_SQL = Prisma.sql`(CASE WHEN a.status IN (${Prisma.join(OPEN_STA
 // and nothing the visitor sent ever reaches the ORDER BY as text.
 const MISSED_SORT_SQL: Record<MissedSort, Prisma.Sql> = {
   date: Prisma.sql`COALESCE(a."startsAt", a."appointmentDate")`,
-  patient: Prisma.sql`lower(p."fullName")`,
+  patient: Prisma.sql`lower(COALESCE(p."fullName", a."guestName"))`,
   doctor: Prisma.sql`lower(dp."fullName")`,
   status: STATUS_KEY_SQL,
 };
+
+/** `patientSearchSql`'s rules for the name and phone kept on a booking with no patient. */
+function guestSearchSql(q: string): Prisma.Sql {
+  const term = q.trim();
+  const dg = /^[\d\s-]+$/.test(term) ? term.replace(/\D/g, "") : "";
+  return dg
+    ? Prisma.sql`regexp_replace(a."guestPhone", '[^0-9]', '', 'g') LIKE ${"%" + dg + "%"}`
+    : Prisma.sql`a."guestName" ILIKE ${`%${term}%`}`;
+}
 
 export async function listMissed(opts: {
   q?: string;
@@ -114,11 +124,11 @@ export async function listMissed(opts: {
   const size = opts.pageSize ?? MISSED_PAGE_SIZE;
   const from = Prisma.sql`
     FROM "Appointment" a
-    JOIN "Patient" p ON p.id = a."patientId"
+    LEFT JOIN "Patient" p ON p.id = a."patientId"
     LEFT JOIN "Doctor" d ON d.id = a."doctorId"
     LEFT JOIN "Person" dp ON dp.id = d."personId"
     WHERE ${missedSql(new Date())}
-      AND ${patientSearchSql(opts.q ?? "")}
+      AND (${patientSearchSql(opts.q ?? "")} OR ${guestSearchSql(opts.q ?? "")})
       AND ${bounds ? Prisma.sql`a."appointmentDate" >= ${sqlInstant(bounds.start)} AND a."appointmentDate" < ${sqlInstant(bounds.end)}` : Prisma.sql`TRUE`}
       AND ${opts.doctorId ? Prisma.sql`a."doctorId" = ${opts.doctorId}` : Prisma.sql`TRUE`}`;
 
@@ -137,7 +147,7 @@ export async function listMissed(opts: {
   const rows = await prisma.$queryRaw<MissedRow[]>`
     SELECT a.id, a."appointmentDate", a."startsAt", a."endsAt", ${STATUS_KEY_SQL} AS status,
            a."allocatedUnit", a.note,
-           p.id AS "patientId", p."fullName" AS "patientName", p."primaryPhone" AS phone,
+           p.id AS "patientId", COALESCE(p."fullName", a."guestName") AS "patientName", COALESCE(p."primaryPhone", a."guestPhone") AS phone,
            a."doctorId", dp."fullName" AS "doctorName"
     ${from}
       AND ${opts.status ? Prisma.sql`${STATUS_KEY_SQL} = ${opts.status}` : Prisma.sql`TRUE`}
