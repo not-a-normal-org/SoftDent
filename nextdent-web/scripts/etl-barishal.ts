@@ -490,8 +490,8 @@ async function main() {
   // ── 10. patient timeline ──────────────────────────────────
   log("\n[10] Patient timeline");
   const events: Prisma.PatientEventCreateManyInput[] = [];
-  for (const a of await prisma.appointment.findMany())
-    events.push({ patientId: a.patientId, eventType: "appointment", refId: a.id, occurredAt: a.startsAt ?? a.appointmentDate ?? new Date(0), summary: `Appointment (${a.allocatedUnit ?? "unit"})` });
+  for (const a of await prisma.appointment.findMany({ where: { patientId: { not: null } } }))
+    events.push({ patientId: a.patientId!, eventType: "appointment", refId: a.id, occurredAt: a.startsAt ?? a.appointmentDate ?? new Date(0), summary: `Appointment (${a.allocatedUnit ?? "unit"})` });
   for (const l of await prisma.treatmentLine.findMany({ include: { case: true } }))
     events.push({ patientId: l.case.patientId, eventType: "treatment", refId: l.id, occurredAt: l.treatmentDate ?? new Date(0), summary: `${l.treatmentName ?? "Treatment"} — ৳${l.afterDiscountAmount} (paid ৳${l.amountPaid})` });
   for (const p of await prisma.prescription.findMany({ where: { patientId: { not: null } } }))

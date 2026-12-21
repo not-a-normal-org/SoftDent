@@ -36,10 +36,12 @@ const report: string[] = [];
 function log(msg: string) { console.log(msg); report.push(msg); }
 
 // distinct non-empty values of one CommonInfo column → lookup rows
-async function loadLookup(ci: Record<string, string>[], col: string, model: any, field: string) {
+// any lookup table's delegate: each wants its own row type, so the rows are cast below
+type LookupModel = { createMany(args: { data: never[]; skipDuplicates: boolean }): Promise<unknown> };
+async function loadLookup(ci: Record<string, string>[], col: string, model: LookupModel, field: string) {
   const vals = [...new Set(ci.map((r) => s(r[col])).filter(Boolean) as string[])];
   if (!vals.length) return;
-  await model.createMany({ data: vals.map((v) => ({ [field]: v })), skipDuplicates: true });
+  await model.createMany({ data: vals.map((v) => ({ [field]: v })) as never[], skipDuplicates: true });
   log(`  lookup ${col.padEnd(24)} → ${vals.length}`);
 }
 
@@ -271,8 +273,8 @@ async function main() {
   // ── 9. seed patient timeline (PatientEvent) ──
   log("\n[9] Seeding patient timeline");
   const events: { patientId: number; eventType: string; refId: number; occurredAt: Date; summary: string }[] = [];
-  for (const a of await prisma.appointment.findMany())
-    events.push({ patientId: a.patientId, eventType: "appointment", refId: a.id, occurredAt: a.startsAt ?? a.appointmentDate ?? new Date(0), summary: `Appointment (${a.allocatedUnit ?? "unit"})` });
+  for (const a of await prisma.appointment.findMany({ where: { patientId: { not: null } } }))
+    events.push({ patientId: a.patientId!, eventType: "appointment", refId: a.id, occurredAt: a.startsAt ?? a.appointmentDate ?? new Date(0), summary: `Appointment (${a.allocatedUnit ?? "unit"})` });
   const linesWithCase = await prisma.treatmentLine.findMany({ include: { case: true } });
   for (const l of linesWithCase)
     events.push({ patientId: l.case.patientId, eventType: "treatment", refId: l.id, occurredAt: l.treatmentDate ?? new Date(0), summary: `${l.treatmentName ?? "Treatment"} — ৳${l.afterDiscountAmount} (paid ৳${l.amountPaid})` });
