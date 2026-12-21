@@ -73,8 +73,8 @@ export async function saveClinicConfig(_prev: ClinicFormState, fd: FormData): Pr
     };
     const data = {
       defaultRxType: s(fd, "defaultRxType"),
-      rxBodyTopMm: mm("rxBodyTopMm", 45),
-      rxBodyBottomMm: mm("rxBodyBottomMm", 20),
+      rxBodyTopMm: mm("rxBodyTopMm", 56),
+      rxBodyBottomMm: mm("rxBodyBottomMm", 23),
       autoAddAppointment: b(fd, "autoAddAppointment"),
       autoCompleteAppointment: b(fd, "autoCompleteAppointment"),
       workingDays,

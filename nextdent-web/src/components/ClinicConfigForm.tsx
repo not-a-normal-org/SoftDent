@@ -42,15 +42,16 @@ export default function ClinicConfigForm({ settings, rxDoc }: { settings: Settin
         <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Space left blank on a <strong>Body / Short</strong> print so the prescription clears the
-            letterhead already on the paper. Measure your stationery, print one, and adjust.
+            letterhead already on the paper. Measure from the top edge down to the name strip, and
+            from the bottom edge up to just above the footer. If prints land high or low, adjust the top.
           </p>
           <div className="mt-3 grid gap-4 sm:grid-cols-3">
             <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Top space (mm)</span>
               <input type="number" name="rxBodyTopMm" min="0" max="150" step="1"
-                defaultValue={settings?.rxBodyTopMm ?? 45} className={inputCls} /></label>
+                defaultValue={settings?.rxBodyTopMm ?? 56} className={inputCls} /></label>
             <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Bottom space (mm)</span>
               <input type="number" name="rxBodyBottomMm" min="0" max="150" step="1"
-                defaultValue={settings?.rxBodyBottomMm ?? 20} className={inputCls} /></label>
+                defaultValue={settings?.rxBodyBottomMm ?? 23} className={inputCls} /></label>
           </div>
         </div>
       </section>

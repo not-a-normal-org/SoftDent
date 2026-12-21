@@ -87,8 +87,8 @@ export default async function PrescriptionViewPage({
   // The PDF renderer asks for a format in the URL. Apply it in the server HTML itself
   // rather than waiting for RxPrintMode's effect, so the PDF can never be taken before
   // the page has hydrated (which printed the letterhead on "body" PDFs).
-  const topMm = clinic.settings?.rxBodyTopMm ?? 45;
-  const bottomMm = clinic.settings?.rxBodyBottomMm ?? 20;
+  const topMm = clinic.settings?.rxBodyTopMm ?? 56;
+  const bottomMm = clinic.settings?.rxBodyBottomMm ?? 23;
   const forcedPageCss = forceMode === "body"
     ? `@page { size: A4; margin: ${topMm}mm 0 ${bottomMm}mm 0; }`
     : forceMode === "full" ? "@page { size: A4; margin: 0; }" : null;
@@ -139,13 +139,15 @@ export default async function PrescriptionViewPage({
             </div>
           </header>
 
-          {/* columns sit where the stationery prints them: x = 60, 275, 356, 457pt */}
+          {/* Column positions are in globals.css, once for our own sheet and once for the
+              pre-printed one. Absolutely positioned, so leaving one out moves nothing else. */}
           <div className="rx-patient">
-            <div style={{ left: "42.4pt", width: "210pt" }}><b>{L.name}:</b>{name}</div>
-            {/* absolutely positioned, so leaving one out moves nothing else */}
-            {sex && <div style={{ left: "256.6pt", width: "78pt" }}><b>{L.sex}:</b>{sex}</div>}
-            {patientAge && <div style={{ left: "337.7pt", width: "98pt" }}><b>{L.age}:</b>{patientAge}</div>}
-            <div style={{ left: "439pt", width: "118pt" }}><b>{L.date}:</b>{fmtDate(rx.rxDate)}</div>
+            <div className="rx-patient-row">
+              <div className="rx-p-name"><b>{L.name}:</b>{name}</div>
+              {sex && <div className="rx-p-sex"><b>{L.sex}:</b>{sex}</div>}
+              {patientAge && <div className="rx-p-age"><b>{L.age}:</b>{patientAge}</div>}
+              <div className="rx-p-date"><b>{L.date}:</b>{fmtDate(rx.rxDate)}</div>
+            </div>
           </div>
 
           <div className="rx-body">

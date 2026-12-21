@@ -107,10 +107,16 @@ body {
 .rx-body,
 .rx-foot { margin: 0 19.8pt 0 18pt; }
 
-.rx-patient { position: relative; flex: none; height: 42pt; background: var(--rx-hline) top / 100% 1px no-repeat, var(--rx-hline) bottom / 100% 1px no-repeat; }
+.rx-patient { flex: none; height: 42pt; background: var(--rx-hline) top / 100% 1px no-repeat, var(--rx-hline) bottom / 100% 1px no-repeat; }
 /* centred in its band rather than hugging the top rule, so the header rule has air on
    both sides of it */
-.rx-patient > div { position: absolute; top: 50%; transform: translateY(-50%); overflow: hidden; }
+.rx-patient-row { position: relative; height: 100%; }
+.rx-patient-row > div { position: absolute; top: 50%; transform: translateY(-50%); overflow: hidden; }
+/* x = 60, 275, 356, 457pt on the stationery */
+.rx-p-name { left: 42.4pt; width: 210pt; }
+.rx-p-sex { left: 256.6pt; width: 78pt; }
+.rx-p-age { left: 337.7pt; width: 98pt; }
+.rx-p-date { left: 439pt; width: 118pt; }
 .rx-patient b { font-weight: 700; margin-right: 4pt; }
 
 /* fills whatever the sheet has left, so the footer rule sits at the stationery's 768pt */
@@ -142,6 +148,40 @@ body {
 .rx-extra + .rx-extra { margin-top: 14pt; }
 
 .rx-foot { flex: none; height: 73pt; background: var(--rx-hline) top / 100% 1px no-repeat; padding-top: 14pt; text-align: center; font-size: 9pt; font-weight: 700; }
+
+/* ── Pre-printed letterhead ──────────────────────────────────────────────────────
+   The clinic's own paper, measured with a ruler (Dec 2026), in mm from the left and top
+   edges: name strip 56–64 with "Name :" ending at 30, "Age :" at 140 and "Date :" at
+   172; "Rx" at 85–92 across and 70–76 down; footer from 276. The @page margins (Settings
+   → Clinic: 56 top, 23 bottom) hold the sheet clear of the header and footer; everything
+   below is counted from the top of the strip.
+
+   Only what the paper leaves blank is printed: the values, not the labels, rules or Rx.
+   The sheet becomes a table so that the patient row, as its header group, repeats on
+   every page. A second sheet has the same strip to fill in, and its text has to start
+   below the strip and the Rx just as the first one does. */
+@media print {
+  .rx-body-only .rx-paper { display: table; table-layout: fixed; border-collapse: collapse; width: 210mm; }
+  /* Chrome repeats a header group only if it may not be split */
+  .rx-body-only .rx-patient { display: table-header-group; break-inside: avoid; height: auto; margin: 0; background: none; }
+  /* 8mm of strip, then down past the printed Rx */
+  .rx-body-only .rx-patient-row { height: 23mm; }
+  .rx-body-only .rx-patient-row > div { top: 4mm; }
+  .rx-body-only .rx-patient-row b { display: none; }
+  .rx-body-only .rx-p-name { left: 33mm; width: 65mm; line-height: 1; }
+  /* the paper has no field for sex, so it keeps its label and sits before "Age :" */
+  .rx-body-only .rx-p-sex { left: 100mm; width: 28mm; }
+  .rx-body-only .rx-p-sex b { display: inline; }
+  .rx-body-only .rx-p-age { left: 142mm; width: 16mm; white-space: nowrap; }
+  .rx-body-only .rx-p-date { left: 174mm; width: 32mm; white-space: nowrap; }
+
+  .rx-body-only .rx-body { margin: 0 14mm 0 0; }
+  /* lined up under the printed "Name", and up beside the printed Rx on the first page */
+  .rx-body-only .rx-notes { width: 82mm; margin-top: -12mm; padding: 2mm 3mm 0 17mm; }
+  .rx-body-only .rx-meds { padding: 0 0 0 3mm; }
+  .rx-body-only .rx-mark { display: none; }
+  .rx-body-only .rx-meds ol { margin-top: 0; }
+}
 
 /* Bangla runs alongside Latin. Bengali is unicameral and reads smaller and denser at
    the same nominal size, and its matras need more vertical room than Latin descenders,
