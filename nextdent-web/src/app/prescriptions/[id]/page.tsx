@@ -149,6 +149,7 @@ export default async function PrescriptionViewPage({
               {dentist && (
                 <div className="rx-preprinted-doctor">
                   {dentist.person?.fullName && <div className="rx-doctor-name">{dentist.person.fullName}</div>}
+                  {dentist.degree && <div className="rx-doctor-degree">{dentist.degree}</div>}
                   {dentist.designation1 && <div>{dentist.designation1}</div>}
                   {dentist.designation2 && <div>{dentist.designation2}</div>}
                   {regNo && <div>{letterhead?.heading7 ?? "BMDC Reg. No:"} {regNo}</div>}
