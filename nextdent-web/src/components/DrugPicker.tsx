@@ -21,8 +21,7 @@ export default function DrugPicker({ onPick }: { onPick: (d: Drug) => void }) {
 
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 1) { setHits([]); setLoading(false); return; }
-    setLoading(true);
+    if (term.length < 1) return;
     const t = setTimeout(async () => {
       abortRef.current?.abort();
       const ac = new AbortController();
@@ -50,10 +49,17 @@ export default function DrugPicker({ onPick }: { onPick: (d: Drug) => void }) {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  // the effect above only fetches; what typing changes at once is set here
+  function type(v: string) {
+    setQ(v);
+    const searching = v.trim().length >= 1;
+    if (!searching) setHits([]);
+    setLoading(searching);
+  }
+
   function pick(d: Drug) {
     onPick(d);
-    setQ("");
-    setHits([]);
+    type("");
     setOpen(false);
     // weights this drug for future searches; the editor must not wait on it
     fetch("/api/drugs/use", {
@@ -78,7 +84,7 @@ export default function DrugPicker({ onPick }: { onPick: (d: Drug) => void }) {
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">💊</span>
         <input
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => type(e.target.value)}
           onFocus={() => hits.length && setOpen(true)}
           onKeyDown={onKey}
           placeholder="Search 46,000 drugs by brand or generic…"

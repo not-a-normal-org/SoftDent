@@ -45,12 +45,9 @@ export default function PatientSearch({
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2) {
-      setHits([]);
-      setLoading(false);
       abortRef.current?.abort();
       return;
     }
-    setLoading(true);
     const t = setTimeout(async () => {
       abortRef.current?.abort();
       const ac = new AbortController();
@@ -79,9 +76,17 @@ export default function PatientSearch({
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  // the effect above only fetches; what typing changes at once is set here
+  function type(v: string) {
+    setQ(v);
+    const searching = v.trim().length >= 2;
+    if (!searching) setHits([]);
+    setLoading(searching);
+  }
+
   function go(hit: Hit) {
     setOpen(false);
-    setQ("");
+    type("");
     router.push(`/patients/${hit.id}`);
   }
 
@@ -104,7 +109,7 @@ export default function PatientSearch({
         <input
           autoFocus={autoFocus}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => type(e.target.value)}
           onFocus={() => hits.length && setOpen(true)}
           onKeyDown={onKey}
           placeholder={placeholder}

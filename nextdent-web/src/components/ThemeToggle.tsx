@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 type Theme = "system" | "light" | "dark";
 
@@ -19,13 +19,14 @@ function applyTheme(t: Theme) {
 const NEXT: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
 const ICON: Record<Theme, string> = { system: "🌓", light: "☀️", dark: "🌙" };
 
-export default function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("system");
+// The choice lives in localStorage; this tells every toggle on the page when it changes.
+const listeners = new Set<() => void>();
+const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
+const readTheme = () => (localStorage.getItem("theme") as Theme) || "system";
+const serverTheme = (): Theme => "system";
 
-  useEffect(() => {
-    const stored = (localStorage.getItem("theme") as Theme) || "system";
-    setTheme(stored);
-  }, []);
+export default function ThemeToggle() {
+  const theme = useSyncExternalStore(subscribe, readTheme, serverTheme);
 
   // when following the system, react to OS theme changes live
   useEffect(() => {
@@ -37,9 +38,9 @@ export default function ThemeToggle() {
   }, [theme]);
 
   function set(t: Theme) {
-    setTheme(t);
     localStorage.setItem("theme", t);
     applyTheme(t);
+    listeners.forEach((cb) => cb());
   }
 
   return (
