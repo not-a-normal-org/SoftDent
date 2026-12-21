@@ -5,6 +5,12 @@ import { useEffect, useRef } from "react";
 const KEY = "nd.rx.bodyOnly";
 const STYLE_ID = "rx-page-margins";
 
+// Browsers print the date, title and web address in the page margins. Declaring the
+// margin boxes ourselves, empty, makes Chrome and Edge leave theirs out.
+const NO_BROWSER_HEADER = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]
+  .map((box) => `@${box} { content: ""; }`)
+  .join(" ");
+
 /**
  * The reserved space must be an @page margin, not padding on the article: padding is
  * applied once to the element box, so a prescription running onto a second sheet would
@@ -27,9 +33,8 @@ function applyPrintMode(on: boolean, topMm: number, bottomMm: number) {
     style.id = STYLE_ID;
     document.head.appendChild(style);
   }
-  style.textContent = on
-    ? `@page { size: A4; margin: ${topMm}mm 0 ${bottomMm}mm 0; }`
-    : "@page { size: A4; margin: 0; }";
+  const margin = on ? `${topMm}mm 0 ${bottomMm}mm 0` : "0";
+  style.textContent = `@page { size: A4; margin: ${margin}; ${NO_BROWSER_HEADER} }`;
 }
 
 /**
@@ -137,18 +142,10 @@ export default function RxPrintMode({
       </label>
       <button
         type="button"
-        onClick={() => window.open(pdfUrl(), "_blank", "noopener")}
-        title="Open the prescription as a PDF, to save, share or print"
-        className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-      >
-        PDF
-      </button>
-      <button
-        type="button"
         onClick={print}
         className="rounded-lg bg-teal-600 px-4 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-teal-700"
       >
-        🖨 Print
+        🖨 Print / PDF
       </button>
     </div>
   );
