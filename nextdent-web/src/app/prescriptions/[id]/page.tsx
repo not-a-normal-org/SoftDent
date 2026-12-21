@@ -11,6 +11,7 @@ import RxPrintMode from "@/components/RxPrintMode";
 import { RX_LABELS, asRxLang, type RxNoteKey } from "@/lib/rx-language";
 import { RX_FIELDS } from "@/lib/rx-fields";
 import { parseTerms } from "@/lib/history-terms";
+import { rxPageMargin } from "@/lib/rx-print";
 
 export default async function PrescriptionViewPage({
   params, searchParams,
@@ -89,9 +90,9 @@ export default async function PrescriptionViewPage({
   // the page has hydrated (which printed the letterhead on "body" PDFs).
   const topMm = clinic.settings?.rxBodyTopMm ?? 56;
   const bottomMm = clinic.settings?.rxBodyBottomMm ?? 23;
-  const forcedPageCss = forceMode === "body"
-    ? `@page { size: A4; margin: ${topMm}mm 0 ${bottomMm}mm 0; }`
-    : forceMode === "full" ? "@page { size: A4; margin: 0; }" : null;
+  const forcedPageCss = forceMode
+    ? `@page { size: A4; margin: ${rxPageMargin(forceMode === "body", topMm, bottomMm)}; }`
+    : null;
 
   return (
     <div className={forceMode === "body" ? "rx-body-only space-y-4" : "space-y-4"}>
@@ -143,6 +144,16 @@ export default async function PrescriptionViewPage({
               pre-printed one. Absolutely positioned, so leaving one out moves nothing else. */}
           <div className="rx-patient">
             <div className="rx-patient-row">
+              {/* pre-printed paper only, where the letterhead above is not printed; the
+                  paper names no doctor. In this row so that it repeats on every sheet. */}
+              {dentist && (
+                <div className="rx-preprinted-doctor">
+                  {dentist.person?.fullName && <div className="rx-doctor-name">{dentist.person.fullName}</div>}
+                  {dentist.designation1 && <div>{dentist.designation1}</div>}
+                  {dentist.designation2 && <div>{dentist.designation2}</div>}
+                  {regNo && <div>{letterhead?.heading7 ?? "BMDC Reg. No:"} {regNo}</div>}
+                </div>
+              )}
               <div className="rx-p-name"><b>{L.name}:</b>{name}</div>
               {sex && <div className="rx-p-sex"><b>{L.sex}:</b>{sex}</div>}
               {patientAge && <div className="rx-p-age"><b>{L.age}:</b>{patientAge}</div>}

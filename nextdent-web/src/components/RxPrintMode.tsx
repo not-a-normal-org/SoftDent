@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { rxPageMargin } from "@/lib/rx-print";
 
 const KEY = "nd.rx.bodyOnly";
 const STYLE_ID = "rx-page-margins";
@@ -33,8 +34,7 @@ function applyPrintMode(on: boolean, topMm: number, bottomMm: number) {
     style.id = STYLE_ID;
     document.head.appendChild(style);
   }
-  const margin = on ? `${topMm}mm 0 ${bottomMm}mm 0` : "0";
-  style.textContent = `@page { size: A4; margin: ${margin}; ${NO_BROWSER_HEADER} }`;
+  style.textContent = `@page { size: A4; margin: ${rxPageMargin(on, topMm, bottomMm)}; ${NO_BROWSER_HEADER} }`;
 }
 
 /**

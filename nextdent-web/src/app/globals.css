@@ -111,6 +111,7 @@ body {
 /* centred in its band rather than hugging the top rule, so the header rule has air on
    both sides of it */
 .rx-patient-row { position: relative; height: 100%; }
+.rx-paper .rx-preprinted-doctor { display: none; }
 .rx-patient-row > div { position: absolute; top: 50%; transform: translateY(-50%); overflow: hidden; }
 /* x = 60, 275, 356, 457pt on the stationery */
 .rx-p-name { left: 42.4pt; width: 210pt; }
@@ -152,9 +153,9 @@ body {
 /* ── Pre-printed letterhead ──────────────────────────────────────────────────────
    The clinic's own paper, measured with a ruler (Dec 2026), in mm from the left and top
    edges: name strip 56–64 with "Name :" ending at 30, "Age :" at 140 and "Date :" at
-   172; "Rx" at 85–92 across and 70–76 down; footer from 276. The @page margins (Settings
-   → Clinic: 56 top, 23 bottom) hold the sheet clear of the header and footer; everything
-   below is counted from the top of the strip.
+   172; "Rx" at 85–92 across and 70–76 down; footer from 276. Settings → Clinic holds the
+   strip's position (56) and the space kept for the footer (23). The sheet starts 36mm
+   above the strip (lib/rx-print.ts) and everything below is counted from there.
 
    Only what the paper leaves blank is printed: the values, not the labels, rules or Rx.
    The sheet becomes a table so that the patient row, as its header group, repeats on
@@ -164,9 +165,14 @@ body {
   .rx-body-only .rx-paper { display: table; table-layout: fixed; border-collapse: collapse; width: 210mm; }
   /* Chrome repeats a header group only if it may not be split */
   .rx-body-only .rx-patient { display: table-header-group; break-inside: avoid; height: auto; margin: 0; background: none; }
-  /* 8mm of strip, then down past the printed Rx */
-  .rx-body-only .rx-patient-row { height: 23mm; }
-  .rx-body-only .rx-patient-row > div { top: 4mm; }
+  /* 36mm of header, 8mm of strip, then down past the printed Rx. Chrome repeats a header
+     group only while it is under a quarter of the page, so this cannot grow much. */
+  .rx-body-only .rx-patient-row { height: 59mm; }
+  .rx-body-only .rx-patient-row > div { top: 40mm; }
+  /* upper right, level with the printed logo */
+  .rx-body-only .rx-patient-row > .rx-preprinted-doctor {
+    display: block; top: 17mm; right: 14mm; max-width: 110mm; text-align: right; font-size: 11pt; line-height: 13.5pt;
+  }
   .rx-body-only .rx-patient-row b { display: none; }
   .rx-body-only .rx-p-name { left: 33mm; width: 65mm; line-height: 1; }
   /* the paper has no field for sex, so it keeps its label and sits before "Age :" */
