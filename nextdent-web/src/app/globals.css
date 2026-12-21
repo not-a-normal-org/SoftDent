@@ -136,7 +136,9 @@ body {
 /* spacing trimmed so the heaviest real prescription (#1951: eight medicines and long
    advice) still fits one sheet */
 .rx-meds { flex: 1; min-width: 0; padding: 14pt 20pt 6pt 5.75pt; }
-.rx-side { margin: 9pt 0 0 14pt; padding-top: 7pt; background: var(--rx-hline) top / 100% 1px no-repeat; }
+/* 2px, not 1: this rule lands wherever the medicines end, and Chrome rounds a 1px-tall
+   background down to nothing at some of those positions. The stroke stays a hairline. */
+.rx-side { margin: 9pt 0 0 14pt; padding-top: 7pt; background: var(--rx-hline) top / 100% 2px no-repeat; }
 .rx-mark { width: 35.5pt; height: auto; }
 .rx-meds ol { margin: 8pt 0 0 14pt; }
 .rx-drug { display: flex; gap: 8pt; margin-bottom: 2.5pt; }
