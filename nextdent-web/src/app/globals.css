@@ -163,32 +163,44 @@ body {
    The sheet becomes a table so that the patient row, as its header group, repeats on
    every page. A second sheet has the same strip to fill in, and its text has to start
    below the strip and the Rx just as the first one does. */
-@media print {
-  .rx-body-only .rx-paper { display: table; table-layout: fixed; border-collapse: collapse; width: 210mm; }
-  /* Chrome repeats a header group only if it may not be split */
-  .rx-body-only .rx-patient { display: table-header-group; break-inside: avoid; height: auto; margin: 0; background: none; }
-  /* 36mm of header, 8mm of strip, then down past the printed Rx. Chrome repeats a header
-     group only while it is under a quarter of the page, so this cannot grow much. */
-  .rx-body-only .rx-patient-row { height: 59mm; }
-  .rx-body-only .rx-patient-row > div { top: 40mm; }
-  /* upper right, level with the printed logo */
-  .rx-body-only .rx-patient-row > .rx-preprinted-doctor {
-    display: block; top: 17mm; right: 14mm; max-width: 110mm; text-align: right; font-size: 11pt; line-height: 13.5pt;
-  }
-  .rx-body-only .rx-patient-row b { display: none; }
-  .rx-body-only .rx-p-name { left: 33mm; width: 65mm; line-height: 1; }
-  /* the paper has no field for sex, so it keeps its label and sits before "Age :" */
-  .rx-body-only .rx-p-sex { left: 100mm; width: 28mm; }
-  .rx-body-only .rx-p-sex b { display: inline; }
-  .rx-body-only .rx-p-age { left: 142mm; width: 16mm; white-space: nowrap; }
-  .rx-body-only .rx-p-date { left: 174mm; width: 32mm; white-space: nowrap; }
+.rx-body-only .rx-letterhead-header,
+.rx-body-only .rx-letterhead-footer { display: none; }
+.rx-body-only .rx-paper { display: table; table-layout: fixed; border-collapse: collapse; width: 210mm; }
+/* Chrome repeats a header group only if it may not be split */
+.rx-body-only .rx-patient { display: table-header-group; break-inside: avoid; height: auto; margin: 0; background: none; }
+/* 36mm of header, 8mm of strip, then down past the printed Rx. Chrome repeats a header
+   group only while it is under a quarter of the page, so this cannot grow much. */
+.rx-body-only .rx-patient-row { height: 59mm; }
+.rx-body-only .rx-patient-row > div { top: 40mm; }
+/* upper right, level with the printed logo */
+.rx-body-only .rx-patient-row > .rx-preprinted-doctor {
+  display: block; top: 17mm; right: 14mm; max-width: 110mm; text-align: right; font-size: 11pt; line-height: 13.5pt;
+}
+.rx-body-only .rx-patient-row b { display: none; }
+.rx-body-only .rx-p-name { left: 33mm; width: 65mm; line-height: 1; }
+/* the paper has no field for sex, so it keeps its label and sits before "Age :" */
+.rx-body-only .rx-p-sex { left: 100mm; width: 28mm; }
+.rx-body-only .rx-p-sex b { display: inline; }
+.rx-body-only .rx-p-age { left: 142mm; width: 16mm; white-space: nowrap; }
+.rx-body-only .rx-p-date { left: 174mm; width: 32mm; white-space: nowrap; }
 
-  .rx-body-only .rx-body { margin: 0 14mm 0 0; }
-  /* lined up under the printed "Name", and up beside the printed Rx on the first page */
-  .rx-body-only .rx-notes { width: 82mm; margin-top: -12mm; padding: 2mm 3mm 0 17mm; }
-  .rx-body-only .rx-meds { padding: 0 0 0 3mm; }
-  .rx-body-only .rx-mark { display: none; }
-  .rx-body-only .rx-meds ol { margin-top: 0; }
+.rx-body-only .rx-body { margin: 0 14mm 0 0; }
+/* lined up under the printed "Name", and up beside the printed Rx on the first page */
+.rx-body-only .rx-notes { width: 82mm; margin-top: -12mm; padding: 2mm 3mm 0 17mm; }
+.rx-body-only .rx-meds { padding: 0 0 0 3mm; }
+.rx-body-only .rx-mark { display: none; }
+.rx-body-only .rx-meds ol { margin-top: 0; }
+.rx-paper-hint { display: none; }
+
+/* On screen, the same layout over a drawing of the clinic's paper, so what will land where
+   can be checked before a sheet is used. Never printed. */
+@media screen {
+  .rx-body-only .rx-paper-hint { display: block; margin: 0 auto 6pt; width: 210mm; font-size: 12px; color: #64748b; }
+  .rx-body-only .rx-sheet {
+    width: 210mm; min-height: 297mm; margin: 0 auto; padding-top: var(--rx-sheet-top, 20mm);
+    background: #fff url("/rx-paper.svg") top left / 210mm 297mm no-repeat; box-shadow: 0 0 0 1px #cbd5e1;
+  }
+  .rx-body-only .rx-paper { background: none; box-shadow: none; min-height: 0; }
 }
 
 /* Bangla runs alongside Latin. Bengali is unicameral and reads smaller and denser at

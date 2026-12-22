@@ -119,6 +119,8 @@ export default async function PrescriptionViewPage({
       {/* The printable sheet — a copy of the clinic's Rx stationery. Always paper-white,
           also in dark mode; sizes are in pt (see .rx-paper in globals.css). */}
       <div className="overflow-x-auto print:overflow-visible">
+        <p className="rx-paper-hint no-print">Preview on your pre-printed paper. The faded parts are already on it and will not be printed.</p>
+        <div className="rx-sheet">
         <article className="print-area rx-paper mx-auto shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
           <header className="rx-letterhead-header rx-head">
             <div className="rx-clinic">
@@ -223,6 +225,7 @@ export default async function PrescriptionViewPage({
 
           <footer className="rx-letterhead-footer rx-foot">{letterhead?.footer}</footer>
         </article>
+        </div>
       </div>
     </div>
   );

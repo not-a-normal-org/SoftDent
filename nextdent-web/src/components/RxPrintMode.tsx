@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { rxPageMargin } from "@/lib/rx-print";
+import { rxPageMargin, rxSheetTopMm } from "@/lib/rx-print";
 
 const KEY = "nd.rx.bodyOnly";
 const STYLE_ID = "rx-page-margins";
@@ -28,6 +28,8 @@ const NO_BROWSER_HEADER = ["top-left", "top-center", "top-right", "bottom-left",
  */
 function applyPrintMode(on: boolean, topMm: number, bottomMm: number) {
   document.documentElement.classList.toggle("rx-body-only", on);
+  // where the on-screen preview puts the sheet on the drawn paper
+  document.documentElement.style.setProperty("--rx-sheet-top", `${rxSheetTopMm(topMm)}mm`);
   let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
   if (!style) {
     style = document.createElement("style");
@@ -99,6 +101,7 @@ export default function RxPrintMode({
 
     return () => {
       document.documentElement.classList.remove("rx-body-only");
+      document.documentElement.style.removeProperty("--rx-sheet-top");
       document.getElementById(STYLE_ID)?.remove();
     };
   }, [forceMode, defaultBodyOnly, topMm, bottomMm]);

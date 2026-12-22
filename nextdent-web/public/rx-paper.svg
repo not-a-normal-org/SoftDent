@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">
+  <!-- The clinic's pre-printed letterhead, for the on-screen preview only. Drawn in mm
+       from the ruler measurements in globals.css ("Pre-printed letterhead"). -->
+  <rect width="210" height="297" fill="#fff"/>
+  <rect width="210" height="9" fill="#8fc6d1"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#7c9aa3">
+    <path d="M32 24q6 3 12 0q1.500 0 1 3l-1.800 10q-1 2-2.700 0l-2.500-4l-2.500 4q-1.700 2-2.700 0l-1.800-10q-.5-3 1-3z" fill="#9ccbd4"/>
+    <text x="38" y="47" font-size="8.200" text-anchor="middle" textLength="42">NEXT<tspan font-weight="700">DENT</tspan></text>
+    <rect y="56" width="210" height="8" fill="#d3e6ea"/>
+    <g font-size="3.900" font-style="italic" fill="#64777d" text-anchor="end">
+      <text x="30" y="61.300">Name :</text><text x="140" y="61.300">Age :</text><text x="172" y="61.300">Date :</text>
+    </g>
+  </g>
+  <text x="85" y="75" font-family="'Times New Roman', serif" font-style="italic" font-size="7" fill="#64777d">Rx</text>
+  <rect y="276" width="93" height="21" fill="#a9bdbd"/><rect x="96" y="276" width="114" height="21" fill="#9ccbd4"/><rect x="93" y="276" width="3" height="21" fill="#c4dde1"/>
+</svg>

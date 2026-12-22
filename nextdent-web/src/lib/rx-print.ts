@@ -7,5 +7,7 @@ const RX_HEADER_MM = 36;
  * can print beside the logo (see "Pre-printed letterhead" in globals.css, which counts
  * its positions from there).
  */
+export const rxSheetTopMm = (topMm: number) => Math.max(0, topMm - RX_HEADER_MM);
+
 export const rxPageMargin = (bodyOnly: boolean, topMm: number, bottomMm: number) =>
-  bodyOnly ? `${Math.max(0, topMm - RX_HEADER_MM)}mm 0 ${bottomMm}mm 0` : "0";
+  bodyOnly ? `${rxSheetTopMm(topMm)}mm 0 ${bottomMm}mm 0` : "0";
