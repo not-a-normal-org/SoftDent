@@ -156,7 +156,7 @@ body {
    The clinic's own paper, measured with a ruler (Dec 2026), in mm from the left and top
    edges: name strip 56–64 with "Name :" ending at 30, "Age :" at 140 and "Date :" at
    172; "Rx" at 85–92 across and 70–76 down; footer from 276. Settings → Clinic holds the
-   strip's position (56) and the space kept for the footer (23). The sheet starts 36mm
+   strip's position (56) and the space kept for the footer (23). The sheet starts 32mm
    above the strip (lib/rx-print.ts) and everything below is counted from there.
 
    Only what the paper leaves blank is printed: the values, not the labels, rules or Rx.
@@ -168,13 +168,14 @@ body {
 .rx-body-only .rx-paper { display: table; table-layout: fixed; border-collapse: collapse; width: 210mm; }
 /* Chrome repeats a header group only if it may not be split */
 .rx-body-only .rx-patient { display: table-header-group; break-inside: avoid; height: auto; margin: 0; background: none; }
-/* 36mm of header, 8mm of strip, then down past the printed Rx. Chrome repeats a header
-   group only while it is under a quarter of the page, so this cannot grow much. */
-.rx-body-only .rx-patient-row { height: 59mm; }
-.rx-body-only .rx-patient-row > div { top: 40mm; }
+/* 32mm of header, 8mm of strip, then down past the printed Rx. Chrome repeats a header
+   group only while it is under a quarter of the page, and on Letter this only just is: do not grow it. */
+.rx-body-only .rx-patient-row { height: 57mm; }
+/* 1mm under the middle of the strip, where the printed labels sit */
+.rx-body-only .rx-patient-row > div { top: 37mm; }
 /* upper right, level with the printed logo */
 .rx-body-only .rx-patient-row > .rx-preprinted-doctor {
-  display: block; top: 17mm; right: 14mm; max-width: 110mm; text-align: right; font-size: 11pt; line-height: 13.5pt;
+  display: block; top: 13mm; right: 14mm; max-width: 110mm; text-align: right; font-size: 11pt; line-height: 13.5pt;
 }
 .rx-body-only .rx-patient-row b { display: none; }
 .rx-body-only .rx-p-name { left: 33mm; width: 65mm; line-height: 1; }
@@ -186,7 +187,7 @@ body {
 
 .rx-body-only .rx-body { margin: 0 14mm 0 0; }
 /* lined up under the printed "Name", and up beside the printed Rx on the first page */
-.rx-body-only .rx-notes { width: 82mm; margin-top: -12mm; padding: 2mm 3mm 0 17mm; }
+.rx-body-only .rx-notes { width: 82mm; margin-top: -13mm; padding: 2mm 3mm 0 17mm; }
 .rx-body-only .rx-meds { padding: 0 0 0 3mm; }
 .rx-body-only .rx-mark { display: none; }
 .rx-body-only .rx-meds ol { margin-top: 0; }
@@ -197,7 +198,7 @@ body {
 @media screen {
   .rx-body-only .rx-paper-hint { display: block; margin: 0 auto 6pt; width: 210mm; font-size: 12px; color: #64748b; }
   .rx-body-only .rx-sheet {
-    width: 210mm; min-height: 297mm; margin: 0 auto; padding-top: var(--rx-sheet-top, 20mm);
+    width: 210mm; min-height: 297mm; margin: 0 auto; padding-top: var(--rx-sheet-top, 24mm);
     background: #fff url("/rx-paper.svg") top left / 210mm 297mm no-repeat; box-shadow: 0 0 0 1px #cbd5e1;
   }
   .rx-body-only .rx-paper { background: none; box-shadow: none; min-height: 0; }

@@ -36,7 +36,12 @@ function applyPrintMode(on: boolean, topMm: number, bottomMm: number) {
     style.id = STYLE_ID;
     document.head.appendChild(style);
   }
-  style.textContent = `@page { size: A4; margin: ${rxPageMargin(on, topMm, bottomMm)}; ${NO_BROWSER_HEADER} }`;
+  // Pre-printed paper is laid out from the sheet's top left corner, so it names no page
+  // size: with the printer set to Letter, as Windows often is, a browser shrinks an A4
+  // page to fit and every value misses its label. Unsized, it prints at 100% either way.
+  // The plain sheet does fill A4, so shrinking is right for that one.
+  const size = on ? "" : "size: A4; ";
+  style.textContent = `@page { ${size}margin: ${rxPageMargin(on, topMm, bottomMm)}; ${NO_BROWSER_HEADER} }`;
 }
 
 /**

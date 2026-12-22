@@ -1,5 +1,5 @@
 /** The part of a pre-printed sheet's header that holds the doctor's details. */
-const RX_HEADER_MM = 36;
+const RX_HEADER_MM = 32;
 
 /**
  * The @page margin for a prescription. `topMm` is where the name strip starts on the
