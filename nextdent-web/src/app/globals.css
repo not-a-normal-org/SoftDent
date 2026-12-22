@@ -176,7 +176,7 @@ body {
 /* from just under the paper's top band to just above its strip; sizes come from
    rxCornerStyle (lib/rx-print.ts) */
 .rx-body-only .rx-corner-box {
-  height: 44mm; box-sizing: border-box; padding: 0 20mm 2.5mm 0; overflow: hidden;
+  height: 44mm; box-sizing: border-box; padding: 0 12.5mm 2.5mm 0; overflow: hidden;
   display: flex; flex-direction: column; justify-content: center; text-align: right; white-space: nowrap;
   /* Bangla letters, which Times lacks, fall through to the Bengali face */
   font-family: "Times New Roman", Times, var(--font-bengali), serif;
@@ -194,9 +194,9 @@ body {
 .rx-body-only .rx-p-sex b { display: inline; }
 /* a few mm past the colon, so a printer that shrinks the page slightly still clears it */
 .rx-body-only .rx-p-age { left: 145.5mm; width: 17mm; white-space: nowrap; }
-.rx-body-only .rx-p-date { left: 177.5mm; width: 29mm; white-space: nowrap; }
+.rx-body-only .rx-p-date { left: 168.5mm; width: 29mm; text-align: right; white-space: nowrap; }
 
-.rx-body-only .rx-body { margin: 0 14mm 0 0; }
+.rx-body-only .rx-body { margin: 0 12.5mm 0 0; }
 /* lined up under the printed "Name", and up beside the printed Rx on the first page */
 .rx-body-only .rx-notes { width: 82mm; margin-top: -13mm; padding: 2mm 3mm 0 17mm; }
 .rx-body-only .rx-meds { padding: 0 0 0 3mm; }
