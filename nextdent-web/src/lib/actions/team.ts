@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole, hashPassword } from "@/lib/auth";
-import { rxCornerLines, rxCornerProblem } from "@/lib/rx-print";
+import { rxCornerLines, rxCornerProblem, rxCornerText } from "@/lib/rx-print";
 import type { Role } from "@prisma/client";
 
 export type StaffFormState = { error?: string };
@@ -72,7 +72,7 @@ export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<St
     if (isDoctor) {
       const contract = {
         degree: s(fd, "degree"), designation1: s(fd, "designation"), regNo: s(fd, "regNo"),
-        rxHeader: rxCorner.join("\n") || null,
+        rxHeader: rxCornerText(rxCorner) || null,
         consultantSharePct: f(fd, "consultantSharePct", 20),
         operatorSharePct: f(fd, "operatorSharePct", 40),
         deductLabBeforeSplit: b(fd, "deductLabBeforeSplit"),

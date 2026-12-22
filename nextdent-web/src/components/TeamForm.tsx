@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useActionState } from "react";
+import { useRef, useState, useActionState } from "react";
 import { saveStaff, type StaffFormState } from "@/lib/actions/team";
 import Combo from "@/components/Combo";
-import { RX_CORNER_MAX_LINES, rxCornerFromDetails, rxCornerLines, rxCornerProblem, rxCornerStyle } from "@/lib/rx-print";
+import { RX_CORNER_MAX_LINES, rxCornerFromDetails, rxCornerLines, rxCornerProblem, rxCornerStyle, rxCornerText, type RxCornerLine } from "@/lib/rx-print";
 
 type Staff = {
   id: number; fullName: string; nickName: string | null; primaryPhone: string | null; email: string | null; activeStatus: boolean;
@@ -18,6 +18,10 @@ const inputCls =
   "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
 // a worked-out value, not an input: grey so nobody tries to type into it
 const readOnlyCls = inputCls.replace("bg-white", "bg-slate-100").replace("dark:bg-slate-800", "dark:bg-slate-900");
+
+/** The corner box always shows every line it could hold. */
+const cornerRows = (lines: RxCornerLine[]): RxCornerLine[] =>
+  Array.from({ length: Math.max(RX_CORNER_MAX_LINES, lines.length) }, (_, i) => lines[i] ?? { text: "", bold: false });
 
 export default function TeamForm({ staff, regLabel }: { staff?: Staff; regLabel?: string | null }) {
   const [state, action, pending] = useActionState(saveStaff, initial);
@@ -33,12 +37,23 @@ export default function TeamForm({ staff, regLabel }: { staff?: Staff; regLabel?
   const [degree, setDegree] = useState(staff?.doctor?.degree ?? "");
   const [designation, setDesignation] = useState(staff?.doctor?.designation1 ?? "");
   const [regNo, setRegNo] = useState(staff?.doctor?.regNo ?? "");
-  const [ownCorner, setOwnCorner] = useState<string | null>(staff?.doctor?.rxHeader ?? null); // null: follow the details
-  const autoCorner = rxCornerFromDetails({ name: fullName, degree, designation1: designation, designation2: staff?.doctor?.designation2, regNo, regLabel });
-  const corner = ownCorner ?? autoCorner;
+  // null: follow the details
+  const [ownCorner, setOwnCorner] = useState<RxCornerLine[] | null>(staff?.doctor?.rxHeader ? cornerRows(rxCornerLines(staff.doctor.rxHeader)) : null);
+  const cornerInputs = useRef<(HTMLInputElement | null)[]>([]);
+  const autoCorner = rxCornerLines(rxCornerFromDetails({ name: fullName, degree, designation1: designation, designation2: staff?.doctor?.designation2, regNo, regLabel }));
+  const rows = ownCorner ?? cornerRows(autoCorner);
   // an emptied box is saved as "no text of their own", so the preview shows the details
-  const cornerLines = rxCornerLines(corner.trim() ? corner : autoCorner);
+  const typedCorner = rxCornerText(rows);
+  const cornerLines = typedCorner ? rxCornerLines(typedCorner) : autoCorner;
   const cornerProblem = rxCornerProblem(cornerLines);
+  const setRow = (i: number, change: Partial<RxCornerLine>) => setOwnCorner(rows.map((r, k) => (k === i ? { ...r, ...change } : r)));
+  // a whole block can be pasted into one line; the rest goes into the lines below it
+  const pasteRows = (i: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData("text").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (pasted.length < 2) return;
+    e.preventDefault();
+    setOwnCorner(cornerRows([...rows.slice(0, i), ...pasted.map((text, k) => ({ text, bold: rows[i + k]?.bold ?? false })), ...rows.slice(i + pasted.length)]));
+  };
 
   return (
     <form action={action} className="space-y-6">
@@ -94,22 +109,39 @@ export default function TeamForm({ staff, regLabel }: { staff?: Staff; regLabel?
             </div>
             <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="rx-corner" className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Top right corner of the prescription</label>
+                <div id="rx-corner-title" className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Top right corner of the prescription</div>
                 {ownCorner !== null && (
                   <button type="button" onClick={() => setOwnCorner(null)} className="text-xs text-teal-700 hover:underline dark:text-teal-400">Use the details above instead</button>
                 )}
               </div>
               <p id="rx-corner-hint" className="mt-0.5 text-xs text-slate-400">
-                For pre-printed letterhead. Type it exactly as it should print, one line each, up to {RX_CORNER_MAX_LINES} lines. The first line prints large and bold.
+                For pre-printed letterhead. Type it as it should print, up to {RX_CORNER_MAX_LINES} lines. Press B to make a line bold. The first line is always large and bold.
               </p>
               {/* empty when following the details, so later changes to them still reach the paper */}
-              <input type="hidden" name="rxHeader" value={ownCorner ?? ""} />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <textarea id="rx-corner" rows={RX_CORNER_MAX_LINES} value={corner} onChange={(e) => setOwnCorner(e.target.value)}
-                  aria-describedby="rx-corner-hint" className={inputCls} />
-                <div aria-label="Preview" role="img" className="mt-1 flex min-h-32 flex-col justify-center overflow-hidden rounded-lg border border-slate-200 bg-white px-4 py-2 text-right text-black"
+              <input type="hidden" name="rxHeader" value={ownCorner ? rxCornerText(ownCorner) : ""} />
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div role="group" aria-labelledby="rx-corner-title" aria-describedby="rx-corner-hint" className="mt-1 space-y-1">
+                  {rows.map((row, i) => {
+                    const bold = i === 0 || row.bold;
+                    return (
+                      <div key={i} className="flex gap-1">
+                        <input ref={(el) => { cornerInputs.current[i] = el; }} value={row.text} aria-label={`Line ${i + 1}`}
+                          onChange={(e) => setRow(i, { text: e.target.value })} onPaste={(e) => pasteRows(i, e)}
+                          // Enter goes to the next line, as in a text box, rather than saving the form
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); cornerInputs.current[i + 1]?.focus(); } }}
+                          className={`${inputCls.replace("mt-1 ", "").replace("py-2", "py-1")} ${bold ? "font-bold" : ""}`} />
+                        <button type="button" disabled={i === 0} aria-pressed={bold} aria-label={`Bold line ${i + 1}`} title="Bold"
+                          onClick={() => setRow(i, { bold: !row.bold })}
+                          className={`w-9 shrink-0 rounded-lg border text-sm font-bold disabled:opacity-60 ${bold
+                            ? "border-teal-600 bg-teal-600 text-white"
+                            : "border-slate-300 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"}`}>B</button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div aria-label="Preview" role="img" className="mt-1 flex min-h-32 flex-col justify-center overflow-x-auto whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-right text-black"
                   style={{ fontFamily: '"Times New Roman", Times, var(--font-bengali), serif' }}>
-                  {cornerLines.map((line, i) => <div key={i} style={rxCornerStyle(cornerLines.length, i)}>{line}</div>)}
+                  {cornerLines.map((line, i) => <div key={i} style={rxCornerStyle(cornerLines, i)}>{line.text}</div>)}
                 </div>
               </div>
               {cornerProblem && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{cornerProblem}</p>}

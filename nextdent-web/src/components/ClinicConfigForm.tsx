@@ -47,7 +47,7 @@ export default function ClinicConfigForm({ settings, rxDoc }: { settings: Settin
           </p>
           <div className="mt-3 grid gap-4 sm:grid-cols-3">
             <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Top space (mm)</span>
-              <input type="number" name="rxBodyTopMm" min="32" max="150" step="1"
+              <input type="number" name="rxBodyTopMm" min="44" max="150" step="1"
                 defaultValue={settings?.rxBodyTopMm ?? 56} className={inputCls} /></label>
             <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Bottom space (mm)</span>
               <input type="number" name="rxBodyBottomMm" min="0" max="150" step="1"

@@ -147,17 +147,19 @@ export default async function PrescriptionViewPage({
             </div>
           </header>
 
+          {/* Pre-printed paper only, where the letterhead above is not printed; the paper
+              names no doctor. A header group of its own, so that it repeats on every sheet. */}
+          <div className="rx-corner">
+            <div className="rx-corner-box">
+              {cornerLines.map((line, i) => <div key={i} style={rxCornerStyle(cornerLines, i)}>{line.text}</div>)}
+            </div>
+          </div>
+
+          <div className="rx-main">
           {/* Column positions are in globals.css, once for our own sheet and once for the
               pre-printed one. Absolutely positioned, so leaving one out moves nothing else. */}
           <div className="rx-patient">
             <div className="rx-patient-row">
-              {/* pre-printed paper only, where the letterhead above is not printed; the
-                  paper names no doctor. In this row so that it repeats on every sheet. */}
-              {cornerLines.length > 0 && (
-                <div className="rx-preprinted-doctor">
-                  {cornerLines.map((line, i) => <div key={i} style={rxCornerStyle(cornerLines.length, i)}>{line}</div>)}
-                </div>
-              )}
               <div className="rx-p-name" style={{ "--rx-name-size": `${rxNameSize(name)}pt` } as CSSProperties}><b>{L.name}:</b>{name}</div>
               {sex && <div className="rx-p-sex"><b>{L.sex}:</b>{sex}</div>}
               {patientAge && <div className="rx-p-age"><b>{L.age}:</b>{patientAge}</div>}
@@ -222,6 +224,8 @@ export default async function PrescriptionViewPage({
                 </aside>
               )}
             </div>
+          </div>
+
           </div>
 
           <footer className="rx-letterhead-footer rx-foot">{letterhead?.footer}</footer>

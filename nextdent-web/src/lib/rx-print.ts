@@ -1,5 +1,5 @@
 /** The part of a pre-printed sheet's header that holds the doctor's details. */
-const RX_HEADER_MM = 32;
+const RX_HEADER_MM = 44;
 
 /**
  * The @page margin for a prescription. `topMm` is where the name strip starts on the
@@ -12,30 +12,39 @@ export const rxSheetTopMm = (topMm: number) => Math.max(0, topMm - RX_HEADER_MM)
 export const rxPageMargin = (bodyOnly: boolean, topMm: number, bottomMm: number) =>
   bodyOnly ? `${rxSheetTopMm(topMm)}mm 0 ${bottomMm}mm 0` : "0";
 
-export const RX_CORNER_MAX_LINES = 8;
-
-/**
- * Text sizes for the corner, in pt. The space between the paper's top band and its name
- * strip is fixed, so from seven lines on the text gets a little smaller to fit it.
- */
-export const rxCornerStyle = (lineCount: number, index: number) => {
-  const [first, rest] = lineCount <= 6 ? [[14, 17.8], [11, 12.8]] : lineCount === 7 ? [[13, 16.4], [10, 11.2]] : [[12.5, 15], [9, 9.8]];
-  const [size, leading] = index === 0 ? first : rest;
-  return { fontSize: `${size}pt`, lineHeight: `${leading}pt`, fontWeight: index === 0 ? 700 : 400 };
+/** Roughly how wide text is in Times, in ems: the server cannot measure it. Errs wide. */
+const textEms = (text: string): number => {
+  let ems = 0;
+  for (const ch of text) ems += /[ .,'\-ijltfrI]/.test(ch) ? 0.34 : /[mwMW]/.test(ch) ? 0.9 : /[A-Z]/.test(ch) ? 0.72 : /[a-z0-9]/.test(ch) ? 0.5 : 0.7;
+  return ems;
 };
+/** The largest size, in pt, up to `max` at which the text stays within `widthMm`. */
+const fitPt = (text: string, widthMm: number, max: number) =>
+  Math.min(max, Math.floor((widthMm * 72 / 25.4 / textEms(text)) * 10) / 10);
 
 /**
  * Size, in pt, that keeps a patient's name on one line of the pre-printed strip (72mm,
- * .rx-p-name in globals.css). Estimated from Times' letter widths, since the server
- * cannot measure text. Never under 8pt: past that the name wraps, but is never cut.
+ * .rx-p-name in globals.css). Never under 8pt: past that the name wraps, but is never cut.
  */
-export const rxNameSize = (name: string): number => {
-  let ems = 0;
-  for (const ch of name) ems += /[ .,'\-ijltfrI]/.test(ch) ? 0.34 : /[mwMW]/.test(ch) ? 0.9 : /[A-Z]/.test(ch) ? 0.72 : /[a-z0-9]/.test(ch) ? 0.5 : 0.7;
-  return Math.max(8, Math.min(11, Math.floor((72 * 72 / 25.4 / ems) * 10) / 10));
-};
+export const rxNameSize = (name: string): number => Math.max(8, fitPt(name, 72, 11));
 
-/** What the top right corner says for a doctor who has not written their own text. */
+// ── the doctor's corner ─────────────────────────────────────────────────────────
+// Stored as plain text, one line each; a bold line is wrapped in **two stars**.
+
+export type RxCornerLine = { text: string; bold: boolean };
+export const RX_CORNER_MAX_LINES = 9;
+
+/** Stored text → what will print: no blank lines, no stray spaces. */
+export const rxCornerLines = (stored: string | null | undefined): RxCornerLine[] =>
+  (stored ?? "").split(/\r?\n/).map((l) => {
+    const m = /^\s*\*\*(.*)\*\*\s*$/.exec(l);
+    return { text: (m ? m[1] : l).trim(), bold: !!m };
+  }).filter((l) => l.text);
+
+export const rxCornerText = (lines: RxCornerLine[]): string =>
+  lines.filter((l) => l.text.trim()).map((l) => (l.bold ? `**${l.text.trim()}**` : l.text.trim())).join("\n");
+
+/** What the corner says for a doctor who has not written their own text. */
 export const rxCornerFromDetails = (d: {
   name?: string | null; degree?: string | null; designation1?: string | null; designation2?: string | null; regNo?: string | null;
   /** the clinic's wording for the registration number, from its letterhead settings */
@@ -47,13 +56,23 @@ export const rxCornerFromDetails = (d: {
     .map((l) => l?.trim()).filter(Boolean).join("\n");
 };
 
-/** Typed text, tidied to what will print: no blank lines, no stray spaces. */
-export const rxCornerLines = (text: string | null | undefined): string[] =>
-  (text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+/**
+ * How one line of the corner prints. The first is the doctor's name, large and bold. The
+ * space between the paper's top band and its name strip is fixed (41.5mm), so the text is
+ * smaller at eight and nine lines; and a line too wide to clear the logo shrinks to fit.
+ */
+export const rxCornerStyle = (lines: RxCornerLine[], index: number) => {
+  const n = lines.length;
+  const [name, rest] = n <= 7 ? [[17, 20], [12.5, 15]] : n === 8 ? [[16, 19], [12, 14]] : [[16, 18.4], [11, 12.4]];
+  const [size, leading] = index === 0 ? name : rest;
+  const bold = index === 0 || lines[index].bold;
+  // bold letters run about 6% wider
+  return { fontSize: `${fitPt(lines[index].text, bold ? 115 : 122, size)}pt`, lineHeight: `${leading}pt`, fontWeight: bold ? 700 : 400 };
+};
 
 /** Why this text would not fit the space beside the printed logo, or null when it does. */
-export const rxCornerProblem = (lines: string[]): string | null => {
+export const rxCornerProblem = (lines: RxCornerLine[]): string | null => {
   if (lines.length > RX_CORNER_MAX_LINES) return `Only ${RX_CORNER_MAX_LINES} lines fit in the top right corner of the prescription. Join or remove some.`;
-  const long = lines.find((l, i) => l.length > (i === 0 ? 45 : 60));
-  return long ? `This line is too long for the top right corner of the prescription: “${long.slice(0, 40)}…”. Split it in two.` : null;
+  const long = lines.find((l) => l.text.length > 80);
+  return long ? `This line is too long for the top right corner of the prescription: “${long.text.slice(0, 40)}…”. Split it in two.` : null;
 };
