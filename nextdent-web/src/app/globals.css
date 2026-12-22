@@ -173,17 +173,18 @@ body {
 .rx-body-only .rx-patient-row { height: 57mm; }
 /* level with the printed labels, set from a test print on the clinic's paper */
 .rx-body-only .rx-patient-row > div { top: 35.5mm; }
-/* upper right, level with the printed logo; room for RX_CORNER_MAX_LINES (lib/rx-print.ts) */
+/* upper right, level with the printed logo; text sizes come from rxCornerStyle (lib/rx-print.ts) */
 .rx-body-only .rx-patient-row > .rx-preprinted-doctor {
-  display: flex; flex-direction: column; justify-content: center; top: 0; height: 29mm; transform: none;
-  right: 14mm; width: 130mm; text-align: right; font-size: 11pt; line-height: 12.8pt;
+  display: flex; flex-direction: column; justify-content: center; top: 0; height: 29.5mm; transform: none;
+  right: 14mm; width: 130mm; text-align: right; white-space: nowrap;
   /* Bangla letters, which Times lacks, fall through to the Bengali face */
   font-family: "Times New Roman", Times, var(--font-bengali), serif;
 }
 .rx-body-only .rx-patient-row b { display: none; }
-.rx-body-only .rx-p-name { left: 33mm; width: 65mm; line-height: 1; }
+/* one line: rxNameSize (lib/rx-print.ts) shrinks a long name to this width */
+.rx-body-only .rx-p-name { left: 33mm; width: 73mm; line-height: 1; font-size: var(--rx-name-size, 11pt); }
 /* the paper has no field for sex, so it keeps its label and sits before "Age :" */
-.rx-body-only .rx-p-sex { left: 100mm; width: 28mm; }
+.rx-body-only .rx-p-sex { left: 108mm; width: 22mm; white-space: nowrap; }
 .rx-body-only .rx-p-sex b { display: inline; }
 /* a few mm past the colon, so a printer that shrinks the page slightly still clears it */
 .rx-body-only .rx-p-age { left: 145.5mm; width: 17mm; white-space: nowrap; }

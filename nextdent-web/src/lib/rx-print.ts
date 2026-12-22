@@ -12,7 +12,28 @@ export const rxSheetTopMm = (topMm: number) => Math.max(0, topMm - RX_HEADER_MM)
 export const rxPageMargin = (bodyOnly: boolean, topMm: number, bottomMm: number) =>
   bodyOnly ? `${rxSheetTopMm(topMm)}mm 0 ${bottomMm}mm 0` : "0";
 
-export const RX_CORNER_MAX_LINES = 6;
+export const RX_CORNER_MAX_LINES = 8;
+
+/**
+ * Text sizes for the corner, in pt. The space between the paper's top band and its name
+ * strip is fixed, so from seven lines on the text gets a little smaller to fit it.
+ */
+export const rxCornerStyle = (lineCount: number, index: number) => {
+  const [first, rest] = lineCount <= 6 ? [[14, 17.8], [11, 12.8]] : lineCount === 7 ? [[13, 16.4], [10, 11.2]] : [[12.5, 15], [9, 9.8]];
+  const [size, leading] = index === 0 ? first : rest;
+  return { fontSize: `${size}pt`, lineHeight: `${leading}pt`, fontWeight: index === 0 ? 700 : 400 };
+};
+
+/**
+ * Size, in pt, that keeps a patient's name on one line of the pre-printed strip (72mm,
+ * .rx-p-name in globals.css). Estimated from Times' letter widths, since the server
+ * cannot measure text. Never under 8pt: past that the name wraps, but is never cut.
+ */
+export const rxNameSize = (name: string): number => {
+  let ems = 0;
+  for (const ch of name) ems += /[ .,'\-ijltfrI]/.test(ch) ? 0.34 : /[mwMW]/.test(ch) ? 0.9 : /[A-Z]/.test(ch) ? 0.72 : /[a-z0-9]/.test(ch) ? 0.5 : 0.7;
+  return Math.max(8, Math.min(11, Math.floor((72 * 72 / 25.4 / ems) * 10) / 10));
+};
 
 /** What the top right corner says for a doctor who has not written their own text. */
 export const rxCornerFromDetails = (d: {

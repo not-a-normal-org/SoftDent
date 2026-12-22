@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useActionState } from "react";
 import { saveStaff, type StaffFormState } from "@/lib/actions/team";
 import Combo from "@/components/Combo";
-import { RX_CORNER_MAX_LINES, rxCornerFromDetails, rxCornerLines, rxCornerProblem } from "@/lib/rx-print";
+import { RX_CORNER_MAX_LINES, rxCornerFromDetails, rxCornerLines, rxCornerProblem, rxCornerStyle } from "@/lib/rx-print";
 
 type Staff = {
   id: number; fullName: string; nickName: string | null; primaryPhone: string | null; email: string | null; activeStatus: boolean;
@@ -107,9 +107,9 @@ export default function TeamForm({ staff, regLabel }: { staff?: Staff; regLabel?
               <div className="grid gap-4 sm:grid-cols-2">
                 <textarea id="rx-corner" rows={RX_CORNER_MAX_LINES} value={corner} onChange={(e) => setOwnCorner(e.target.value)}
                   aria-describedby="rx-corner-hint" className={inputCls} />
-                <div aria-label="Preview" role="img" className="mt-1 flex min-h-32 flex-col justify-center overflow-hidden rounded-lg border border-slate-200 bg-white px-4 py-2 text-right text-[11pt] leading-[13.5pt] text-black"
+                <div aria-label="Preview" role="img" className="mt-1 flex min-h-32 flex-col justify-center overflow-hidden rounded-lg border border-slate-200 bg-white px-4 py-2 text-right text-black"
                   style={{ fontFamily: '"Times New Roman", Times, var(--font-bengali), serif' }}>
-                  {cornerLines.map((line, i) => <div key={i} className={i === 0 ? "text-[14pt] font-bold leading-[17.8pt]" : undefined}>{line}</div>)}
+                  {cornerLines.map((line, i) => <div key={i} style={rxCornerStyle(cornerLines.length, i)}>{line}</div>)}
                 </div>
               </div>
               {cornerProblem && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{cornerProblem}</p>}

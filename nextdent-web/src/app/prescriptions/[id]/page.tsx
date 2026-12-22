@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,7 +12,7 @@ import RxPrintMode from "@/components/RxPrintMode";
 import { RX_LABELS, asRxLang, type RxNoteKey } from "@/lib/rx-language";
 import { RX_FIELDS } from "@/lib/rx-fields";
 import { parseTerms } from "@/lib/history-terms";
-import { rxCornerFromDetails, rxCornerLines, rxPageMargin } from "@/lib/rx-print";
+import { rxCornerFromDetails, rxCornerLines, rxCornerStyle, rxNameSize, rxPageMargin } from "@/lib/rx-print";
 
 export default async function PrescriptionViewPage({
   params, searchParams,
@@ -154,10 +155,10 @@ export default async function PrescriptionViewPage({
                   paper names no doctor. In this row so that it repeats on every sheet. */}
               {cornerLines.length > 0 && (
                 <div className="rx-preprinted-doctor">
-                  {cornerLines.map((line, i) => <div key={i} className={i === 0 ? "rx-doctor-name" : undefined}>{line}</div>)}
+                  {cornerLines.map((line, i) => <div key={i} style={rxCornerStyle(cornerLines.length, i)}>{line}</div>)}
                 </div>
               )}
-              <div className="rx-p-name"><b>{L.name}:</b>{name}</div>
+              <div className="rx-p-name" style={{ "--rx-name-size": `${rxNameSize(name)}pt` } as CSSProperties}><b>{L.name}:</b>{name}</div>
               {sex && <div className="rx-p-sex"><b>{L.sex}:</b>{sex}</div>}
               {patientAge && <div className="rx-p-age"><b>{L.age}:</b>{patientAge}</div>}
               <div className="rx-p-date"><b>{L.date}:</b>{fmtDate(rx.rxDate)}</div>
