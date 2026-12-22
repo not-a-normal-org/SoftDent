@@ -173,9 +173,12 @@ body {
 .rx-body-only .rx-patient-row { height: 57mm; }
 /* 1mm under the middle of the strip, where the printed labels sit */
 .rx-body-only .rx-patient-row > div { top: 37mm; }
-/* upper right, level with the printed logo */
+/* upper right, level with the printed logo; room for RX_CORNER_MAX_LINES (lib/rx-print.ts) */
 .rx-body-only .rx-patient-row > .rx-preprinted-doctor {
-  display: block; top: 13mm; right: 14mm; max-width: 110mm; text-align: right; font-size: 11pt; line-height: 13.5pt;
+  display: flex; flex-direction: column; justify-content: center; top: 0; height: 31mm; transform: none;
+  right: 14mm; width: 130mm; text-align: right; font-size: 11pt; line-height: 13.5pt;
+  /* Bangla letters, which Times lacks, fall through to the Bengali face */
+  font-family: "Times New Roman", Times, var(--font-bengali), serif;
 }
 .rx-body-only .rx-patient-row b { display: none; }
 .rx-body-only .rx-p-name { left: 33mm; width: 65mm; line-height: 1; }

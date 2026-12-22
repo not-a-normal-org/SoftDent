@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole, hashPassword } from "@/lib/auth";
+import { rxCornerLines, rxCornerProblem } from "@/lib/rx-print";
 import type { Role } from "@prisma/client";
 
 export type StaffFormState = { error?: string };
@@ -34,6 +35,10 @@ export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<St
   const roleRaw = s(fd, "role");
   const role: Role = (ROLES as string[]).includes(roleRaw ?? "") ? (roleRaw as Role) : "RECEPTIONIST";
   const isDoctor = b(fd, "isDoctor");
+
+  const rxCorner = rxCornerLines(s(fd, "rxHeader"));
+  const cornerProblem = isDoctor ? rxCornerProblem(rxCorner) : null;
+  if (cornerProblem) return { error: cornerProblem };
 
   // The chamber keeps what the doctors' shares leave, so the shares can never total
   // more than 100% — past that the payouts page would pay out money never collected.
@@ -67,6 +72,7 @@ export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<St
     if (isDoctor) {
       const contract = {
         degree: s(fd, "degree"), designation1: s(fd, "designation"), regNo: s(fd, "regNo"),
+        rxHeader: rxCorner.join("\n") || null,
         consultantSharePct: f(fd, "consultantSharePct", 20),
         operatorSharePct: f(fd, "operatorSharePct", 40),
         deductLabBeforeSplit: b(fd, "deductLabBeforeSplit"),

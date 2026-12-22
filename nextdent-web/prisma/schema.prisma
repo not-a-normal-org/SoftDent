@@ -107,6 +107,9 @@ model Doctor {
   institute              String?
   session                String?
   regNo                  String?
+  /// Top right corner of a pre-printed prescription, one line each, as the doctor wants
+  /// it. Null: made from the name, degree, designations and regNo.
+  rxHeader               String?
   activeStatus           String?
   labBillReductionMethod String?
   revenueShare           Json? // legacy owner/guest/OT/chamber % matrix (data-model §7.2)

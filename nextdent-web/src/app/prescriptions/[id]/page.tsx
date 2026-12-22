@@ -11,7 +11,7 @@ import RxPrintMode from "@/components/RxPrintMode";
 import { RX_LABELS, asRxLang, type RxNoteKey } from "@/lib/rx-language";
 import { RX_FIELDS } from "@/lib/rx-fields";
 import { parseTerms } from "@/lib/history-terms";
-import { rxPageMargin } from "@/lib/rx-print";
+import { rxCornerFromDetails, rxCornerLines, rxPageMargin } from "@/lib/rx-print";
 
 export default async function PrescriptionViewPage({
   params, searchParams,
@@ -46,6 +46,10 @@ export default async function PrescriptionViewPage({
   const sex = p ? p.gender : rx.randomSex;
   // legacy Access import stored the registration number as a float ("5790.0")
   const regNo = dentist?.regNo?.replace(/\.0+$/, "");
+  // written by the doctor in Team, or made from their details
+  const cornerLines = rxCornerLines(dentist?.rxHeader ?? (dentist && rxCornerFromDetails({
+    ...dentist, name: dentist.person?.fullName, regLabel: letterhead?.heading7,
+  })));
 
   // One heading per clinical field, in the consultant's own order of consultation —
   // the clinic's marked-up stationery (Nov 2026), which is exactly the editor's field
@@ -148,13 +152,9 @@ export default async function PrescriptionViewPage({
             <div className="rx-patient-row">
               {/* pre-printed paper only, where the letterhead above is not printed; the
                   paper names no doctor. In this row so that it repeats on every sheet. */}
-              {dentist && (
+              {cornerLines.length > 0 && (
                 <div className="rx-preprinted-doctor">
-                  {dentist.person?.fullName && <div className="rx-doctor-name">{dentist.person.fullName}</div>}
-                  {dentist.degree && <div className="rx-doctor-degree">{dentist.degree}</div>}
-                  {dentist.designation1 && <div>{dentist.designation1}</div>}
-                  {dentist.designation2 && <div>{dentist.designation2}</div>}
-                  {regNo && <div>{letterhead?.heading7 ?? "BMDC Reg. No:"} {regNo}</div>}
+                  {cornerLines.map((line, i) => <div key={i} className={i === 0 ? "rx-doctor-name" : undefined}>{line}</div>)}
                 </div>
               )}
               <div className="rx-p-name"><b>{L.name}:</b>{name}</div>

@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useState, useActionState } from "react";
 import { saveStaff, type StaffFormState } from "@/lib/actions/team";
 import Combo from "@/components/Combo";
+import { RX_CORNER_MAX_LINES, rxCornerFromDetails, rxCornerLines, rxCornerProblem } from "@/lib/rx-print";
 
 type Staff = {
   id: number; fullName: string; nickName: string | null; primaryPhone: string | null; email: string | null; activeStatus: boolean;
   user: { username: string; role: string; activeStatus: boolean } | null;
-  doctor: { degree: string | null; designation1: string | null; regNo: string | null; consultantSharePct: number; operatorSharePct: number; deductLabBeforeSplit: boolean } | null;
+  doctor: { degree: string | null; designation1: string | null; designation2: string | null; rxHeader: string | null; regNo: string | null; consultantSharePct: number; operatorSharePct: number; deductLabBeforeSplit: boolean } | null;
 };
 
 const ROLES = ["OWNER", "DOCTOR", "RECEPTIONIST", "ASSISTANT"];
@@ -18,7 +19,7 @@ const inputCls =
 // a worked-out value, not an input: grey so nobody tries to type into it
 const readOnlyCls = inputCls.replace("bg-white", "bg-slate-100").replace("dark:bg-slate-800", "dark:bg-slate-900");
 
-export default function TeamForm({ staff }: { staff?: Staff }) {
+export default function TeamForm({ staff, regLabel }: { staff?: Staff; regLabel?: string | null }) {
   const [state, action, pending] = useActionState(saveStaff, initial);
   const [consultantPct, setConsultantPct] = useState(String(staff?.doctor?.consultantSharePct ?? 20));
   const [operatorPct, setOperatorPct] = useState(String(staff?.doctor?.operatorSharePct ?? 40));
@@ -27,6 +28,17 @@ export default function TeamForm({ staff }: { staff?: Staff }) {
   const [wantLogin, setWantLogin] = useState<boolean>(!!staff?.user);
   const [isDoctor, setIsDoctor] = useState<boolean>(!!staff?.doctor);
   const editing = !!staff;
+  // the four details the prescription corner is made from until someone writes their own
+  const [fullName, setFullName] = useState(staff?.fullName ?? "");
+  const [degree, setDegree] = useState(staff?.doctor?.degree ?? "");
+  const [designation, setDesignation] = useState(staff?.doctor?.designation1 ?? "");
+  const [regNo, setRegNo] = useState(staff?.doctor?.regNo ?? "");
+  const [ownCorner, setOwnCorner] = useState<string | null>(staff?.doctor?.rxHeader ?? null); // null: follow the details
+  const autoCorner = rxCornerFromDetails({ name: fullName, degree, designation1: designation, designation2: staff?.doctor?.designation2, regNo, regLabel });
+  const corner = ownCorner ?? autoCorner;
+  // an emptied box is saved as "no text of their own", so the preview shows the details
+  const cornerLines = rxCornerLines(corner.trim() ? corner : autoCorner);
+  const cornerProblem = rxCornerProblem(cornerLines);
 
   return (
     <form action={action} className="space-y-6">
@@ -36,7 +48,7 @@ export default function TeamForm({ staff }: { staff?: Staff }) {
         <legend className="text-sm font-semibold text-slate-900 dark:text-slate-100">Person</legend>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <label className="block sm:col-span-2"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Full name <span className="text-rose-500">*</span></span>
-            <input name="fullName" defaultValue={staff?.fullName ?? ""} required className={inputCls} /></label>
+            <input name="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} required className={inputCls} /></label>
           <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Nickname</span>
             <input name="nickName" defaultValue={staff?.nickName ?? ""} className={inputCls} /></label>
           <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Phone</span>
@@ -74,11 +86,33 @@ export default function TeamForm({ staff }: { staff?: Staff }) {
           <>
             <div className="mt-3 grid gap-4 sm:grid-cols-3">
               <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Degree</span>
-                <input name="degree" defaultValue={staff?.doctor?.degree ?? ""} className={inputCls} /></label>
+                <input name="degree" value={degree} onChange={(e) => setDegree(e.target.value)} className={inputCls} /></label>
               <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Designation</span>
-                <input name="designation" defaultValue={staff?.doctor?.designation1 ?? ""} className={inputCls} /></label>
+                <input name="designation" value={designation} onChange={(e) => setDesignation(e.target.value)} className={inputCls} /></label>
               <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">BMDC Reg No</span>
-                <input name="regNo" defaultValue={staff?.doctor?.regNo ?? ""} className={inputCls} /></label>
+                <input name="regNo" value={regNo} onChange={(e) => setRegNo(e.target.value)} className={inputCls} /></label>
+            </div>
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="rx-corner" className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Top right corner of the prescription</label>
+                {ownCorner !== null && (
+                  <button type="button" onClick={() => setOwnCorner(null)} className="text-xs text-teal-700 hover:underline dark:text-teal-400">Use the details above instead</button>
+                )}
+              </div>
+              <p id="rx-corner-hint" className="mt-0.5 text-xs text-slate-400">
+                For pre-printed letterhead. Type it exactly as it should print, one line each, up to {RX_CORNER_MAX_LINES} lines. The first line prints large and bold.
+              </p>
+              {/* empty when following the details, so later changes to them still reach the paper */}
+              <input type="hidden" name="rxHeader" value={ownCorner ?? ""} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <textarea id="rx-corner" rows={RX_CORNER_MAX_LINES} value={corner} onChange={(e) => setOwnCorner(e.target.value)}
+                  aria-describedby="rx-corner-hint" className={inputCls} />
+                <div aria-label="Preview" role="img" className="mt-1 flex min-h-32 flex-col justify-center overflow-hidden rounded-lg border border-slate-200 bg-white px-4 py-2 text-right text-[11pt] leading-[13.5pt] text-black"
+                  style={{ fontFamily: '"Times New Roman", Times, var(--font-bengali), serif' }}>
+                  {cornerLines.map((line, i) => <div key={i} className={i === 0 ? "text-[14pt] font-bold leading-[17.8pt]" : undefined}>{line}</div>)}
+                </div>
+              </div>
+              {cornerProblem && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{cornerProblem}</p>}
             </div>
             <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
               <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Revenue contract</div>
