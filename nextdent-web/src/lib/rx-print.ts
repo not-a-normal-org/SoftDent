@@ -67,7 +67,7 @@ export const rxCornerStyle = (lines: RxCornerLine[], index: number) => {
   const [size, leading] = index === 0 ? name : rest;
   const bold = index === 0 || lines[index].bold;
   // bold letters run about 6% wider
-  return { fontSize: `${fitPt(lines[index].text, bold ? 121 : 129, size)}pt`, lineHeight: `${leading}pt`, fontWeight: bold ? 700 : 400 };
+  return { fontSize: `${fitPt(lines[index].text, bold ? 116 : 124, size)}pt`, lineHeight: `${leading}pt`, fontWeight: bold ? 700 : 400 };
 };
 
 /** Why this text would not fit the space beside the printed logo, or null when it does. */

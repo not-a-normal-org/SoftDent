@@ -6,9 +6,9 @@
   <g font-family="Arial, Helvetica, sans-serif" fill="#7c9aa3">
     <path d="M32 24q6 3 12 0q1.500 0 1 3l-1.800 10q-1 2-2.700 0l-2.500-4l-2.500 4q-1.700 2-2.700 0l-1.800-10q-.5-3 1-3z" fill="#9ccbd4"/>
     <text x="38" y="47" font-size="8.200" text-anchor="middle" textLength="42">NEXT<tspan font-weight="700">DENT</tspan></text>
-    <rect y="56" width="210" height="8" fill="#d3e6ea"/>
+    <rect y="57" width="210" height="8.500" fill="#d3e6ea"/>
     <g font-size="3.900" font-style="italic" fill="#64777d" text-anchor="end">
-      <text x="30" y="61.200">Name :</text><text x="140" y="61.200">Age :</text><text x="172" y="61.200">Date :</text>
+      <text x="30" y="62.700">Name :</text><text x="140" y="62.700">Age :</text><text x="172" y="62.700">Date :</text>
     </g>
   </g>
   <text x="85" y="76.500" font-family="'Times New Roman', serif" font-style="italic" font-size="7" fill="#64777d">Rx</text>

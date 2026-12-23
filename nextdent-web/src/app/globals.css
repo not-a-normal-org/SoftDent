@@ -176,7 +176,7 @@ body {
 /* from just under the paper's top band to just above its strip; sizes come from
    rxCornerStyle (lib/rx-print.ts) */
 .rx-body-only .rx-corner-box {
-  height: 44mm; box-sizing: border-box; padding: 0 12.5mm 2.5mm 0; overflow: hidden;
+  height: 46mm; box-sizing: border-box; padding: 1mm 17mm 3.5mm 0; overflow: hidden;
   display: flex; flex-direction: column; justify-content: center; text-align: right; white-space: nowrap;
   /* Bangla letters, which Times lacks, fall through to the Bengali face */
   font-family: "Times New Roman", Times, var(--font-bengali), serif;
@@ -188,21 +188,34 @@ body {
 .rx-body-only .rx-patient-row > div { top: 3.5mm; }
 .rx-body-only .rx-patient-row b { display: none; }
 /* one line: rxNameSize (lib/rx-print.ts) shrinks a long name to this width */
-.rx-body-only .rx-p-name { left: 33mm; width: 73mm; line-height: 1; font-size: var(--rx-name-size, 11pt); }
+.rx-body-only .rx-p-name { left: 32mm; width: 73mm; line-height: 1; font-size: var(--rx-name-size, 11pt); }
 /* the paper has no field for sex, so it keeps its label and sits before "Age :" */
-.rx-body-only .rx-p-sex { left: 108mm; width: 22mm; white-space: nowrap; }
+.rx-body-only .rx-p-sex { left: 105mm; width: 22mm; white-space: nowrap; }
 .rx-body-only .rx-p-sex b { display: inline; }
-/* a few mm past the colon, so a printer that shrinks the page slightly still clears it */
-.rx-body-only .rx-p-age { left: 145.5mm; width: 17mm; white-space: nowrap; }
-.rx-body-only .rx-p-date { left: 168.5mm; width: 29mm; text-align: right; white-space: nowrap; }
+.rx-body-only .rx-p-age { left: 141.5mm; width: 17mm; white-space: nowrap; }
+/* ends level with the corner text and the rule above the advice */
+.rx-body-only .rx-p-date { left: 164mm; width: 29mm; text-align: right; white-space: nowrap; }
 
-.rx-body-only .rx-body { margin: 0 12.5mm 0 0; }
+.rx-body-only .rx-body { margin: 0 17mm 0 0; }
 /* lined up under the printed "Name", and up beside the printed Rx on the first page */
 .rx-body-only .rx-notes { width: 82mm; margin-top: -13mm; padding: 2mm 3mm 0 17mm; }
 .rx-body-only .rx-meds { padding: 0 0 0 3mm; }
 .rx-body-only .rx-mark { display: none; }
 .rx-body-only .rx-meds ol { margin-top: 0; }
 .rx-paper-hint { display: none; }
+
+/* The positions above are for a printer set to A4, which prints at full size. One set to
+   Letter, as Windows often is, gets a Letter page and shrinks it to 97% to fit the clinic's
+   A4 paper, so the same places on the paper need these positions instead. Both are set from
+   test prints. Letter is 216mm wide and A4 210mm, which is how they are told apart. */
+@media print and (min-width: 213mm) {
+  .rx-body-only .rx-corner-box { height: 44mm; padding: 0 12.5mm 2.5mm 0; }
+  .rx-body-only .rx-p-name { left: 33mm; }
+  .rx-body-only .rx-p-sex { left: 108mm; }
+  .rx-body-only .rx-p-age { left: 145.5mm; }
+  .rx-body-only .rx-p-date { left: 168.5mm; }
+  .rx-body-only .rx-body { margin-right: 12.5mm; }
+}
 
 /* On screen, the same layout over a drawing of the clinic's paper, so what will land where
    can be checked before a sheet is used. Never printed. */
