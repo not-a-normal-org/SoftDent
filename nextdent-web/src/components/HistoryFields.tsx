@@ -187,7 +187,7 @@ type Row = { id: number; text: string };
  * named terms, not prose — and they all have to post the same "• A • B" string.
  */
 export function TermPickerField({
-  name, defaultValue, options, placeholder = "Add…", ariaLabel = "Add a term", rowLabel,
+  name, defaultValue, options, placeholder = "Add…", ariaLabel = "Add a term", rowLabel, sets,
 }: {
   name: string;
   defaultValue?: string | null;
@@ -198,6 +198,8 @@ export function TermPickerField({
   ariaLabel?: string;
   /** names the rows, numbered: "Chief complaints 1" */
   rowLabel?: string;
+  /** named groups of terms, each added whole with one button */
+  sets?: readonly { name: string; lines: readonly string[] }[];
 }) {
   // what the record held when the form opened: posted back as-is until it is edited
   const [original] = useState(defaultValue ?? "");
@@ -222,6 +224,16 @@ export function TermPickerField({
     setRows((rs) => [...rs, { id, text: `${t} ` }]);
   };
 
+  // only the lines not there yet, so a second click repeats nothing and brings back
+  // any that were removed; a line from a prescription template carries its own bullet
+  const missing = (lines: readonly string[]) => {
+    const bare = (t: string) => cleanTerm(t).replace(/^[◾◼■▪●]\uFE0F?\s*/, "").toLowerCase();
+    const have = new Set(rows.map((r) => bare(r.text)));
+    return lines.filter((l) => !have.has(bare(l)));
+  };
+  const addSet = (lines: readonly string[]) =>
+    setRows((rs) => [...rs, ...missing(lines).map((text) => ({ id: newRowId(), text }))]);
+
   const remove = (id: number, byKeyboard: boolean) => {
     const i = rows.findIndex((r) => r.id === id);
     const rest = rows.filter((r) => r.id !== id);
@@ -245,6 +257,22 @@ export function TermPickerField({
   return (
     <div className="mt-1 space-y-1.5">
       <input type="hidden" name={name} value={termsToPost(original, rows.map((r) => r.text))} />
+      {sets && (
+        <div className="flex flex-wrap gap-1.5 pb-1">
+          {sets.map((s) => (
+            <button
+              key={s.name}
+              type="button"
+              disabled={missing(s.lines).length === 0}
+              onClick={() => addSet(s.lines)}
+              title={`Add all ${s.lines.length} lines`}
+              className="rounded-full border border-teal-300 bg-white px-3 py-1 text-sm font-medium text-teal-700 transition hover:bg-teal-50 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-white dark:border-teal-500/40 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-teal-500/10"
+            >
+              {missing(s.lines).length === 0 ? "✓" : "+"} {s.name}
+            </button>
+          ))}
+        </div>
+      )}
       {rows.length > 0 && (
         <ul className="space-y-1.5">
           {rows.map((r, i) => (

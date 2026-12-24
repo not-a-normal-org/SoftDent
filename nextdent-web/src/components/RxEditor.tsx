@@ -10,7 +10,7 @@ import Combo, { type ComboOption } from "@/components/Combo";
 import { GENDERS } from "@/lib/patient-constants";
 import { composeDrug } from "@/lib/drug-format";
 import { RX_FIELDS, type RxField, type RxFieldKey } from "@/lib/rx-fields";
-import { RX_VOCAB, mergeVocab } from "@/lib/rx-vocab";
+import { RX_ADVICE_SETS, RX_VOCAB, mergeVocab } from "@/lib/rx-vocab";
 import { RX_LANGS, DEFAULT_RX_LANG, asRxLang, type RxLang } from "@/lib/rx-language";
 import { TermPickerField, DrugHistoryField } from "@/components/HistoryFields";
 import { seedTerms } from "@/lib/history-terms";
@@ -240,6 +240,7 @@ export default function RxEditor({
         placeholder={`Add ${c.label.toLowerCase()}…`}
         ariaLabel={c.label}
         rowLabel={c.label}
+        sets={c.key === "advise" ? RX_ADVICE_SETS : undefined}
       />
     );
   }

@@ -471,18 +471,8 @@ export const RX_VOCAB: Readonly<Partial<Record<RxFieldKey, readonly RxVocabOptio
   treatmentPlan: PROCEDURES,
   // "Consultation only" sits where the document puts it: second, after scaling.
   procedurePerformed: [PROCEDURES[0], "Consultation only", ...PROCEDURES.slice(1)],
-  // Post-operative instructions, grouped by the procedure they follow — the hint
-  // keeps "bite firmly on the gauze pad" recognisable as extraction advice.
-  advise: [
-    { value: "Bite firmly on the gauze pad for 1 hour.", hint: "Extraction" },
-    { value: "If bleeding continues, moist a gauze or cotton with cold water, place it on surgical site and bite firmly for another 1 hour.", hint: "Extraction" },
-    { value: "Apply an ice pack to the cheek: 20 minutes on and 20 minutes off manner.", hint: "Extraction" },
-    { value: "A small amount of oozing(mild bleeding) for 24 hours is normal.", hint: "Extraction" },
-    { value: "For the first 24 hrs, avoid rinsing or spitting, smoking or vaping, taking hot, spicy, crunchy and hard food.", hint: "Extraction" },
-    { value: "After 24 hrs, rinse gently with warm salt water 4/5 times daily for next 2/3 weeks.", hint: "Extraction" },
-    { value: "Pls visit us for stitches removal or follow-up within 7-10 days.", hint: "Extraction" },
-    { value: "Avoid taking hot food and drinks for next 24 hours.", hint: "Scaling" },
-  ],
+  // offered as whole sets (RX_ADVICE_SETS) and not line by line; listed so that it stays a picker
+  advise: [],
   followUpReason: [
     "After 7 days",
     "After 2 weeks",
@@ -493,6 +483,36 @@ export const RX_VOCAB: Readonly<Partial<Record<RxFieldKey, readonly RxVocabOptio
     "After 1 year",
   ],
 };
+
+/**
+ * Post-operative instructions, one set per procedure. The editor adds a whole set in one
+ * click, since the clinic gives them together. The clinic's own wording, verbatim (Dec 2026).
+ */
+export const RX_ADVICE_SETS: readonly { name: string; lines: readonly string[] }[] = [
+  {
+    name: "Extraction",
+    lines: [
+      "Bite firmly on the gauze pad for 1 hour.",
+      "If bleeding continues, moisten a gauze or cotton with cold water, place it on surgical site and bite firmly for another 1 hour.",
+      "Apply an ice pack to the cheek: 20 minutes on and 20 minutes off manner.",
+      "A small amount of oozing(mild bleeding) for 24 hours is normal.",
+      "For the first 24 hrs, avoid rinsing or spitting, smoking or vaping, taking hot, spicy, crunchy and hard food.",
+      "After 24 hrs, rinse gently with warm salt water 4/5 times daily for next 2/3 weeks.",
+      "Pls visit us for stitches removal or follow-up within 7-10 days.",
+    ],
+  },
+  {
+    name: "Extraction Bangla",
+    lines: [
+      "আধাঘন্টা / একঘন্টা পর তুলা ফেলবেন।",
+      "২৪ ঘন্টা জোরে বা চুষে থুথু ফেলবেন না ও কুলকুচি করবেন না।",
+      "২৪ ঘন্টা নরম ও ঠান্ডা খাবার খাবেন।",
+      "২৪ ঘন্টা পর থেকে দিনে ৬-৭ বার কুসুম গরম লবন পানিতে কুলকুচি করবেন।",
+      "৭ দিন পরে আসবেন।",
+      "৭ দিন পরে এসে সেলাই কেটে যাবেন।",
+    ],
+  },
+];
 
 /**
  * The vocabulary a field offers, widened by terms the clinic has already written.
