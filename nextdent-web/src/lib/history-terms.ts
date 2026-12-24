@@ -16,6 +16,20 @@ export const parseTerms = (v: string | null | undefined): string[] =>
 export const formatTerms = (terms: readonly string[]): string =>
   terms.length ? terms.map((t) => `• ${t}`).join(" ") : "";
 
+/** A follow-up entry that says when to come back, not why: "After 7 days", "2 weeks". */
+const FOLLOW_UP_TIME = /^(after|within|next|for)\s|^[0-9\u09E6-\u09EF]+\s*(days?|weeks?|months?|years?|দিন|সপ্তাহ|মাস|বছর)/i;
+
+/**
+ * The follow-up reason as it prints: "• After 7 days • Root canal • Crown" → "After 7 days
+ * for Root canal, Crown". Text typed without the picker is left exactly as it was written.
+ */
+export const followUpLine = (v: string | null | undefined): string => {
+  if (!v?.includes("\u2022")) return v ?? "";
+  const terms = parseTerms(v);
+  const why = terms.filter((t) => !FOLLOW_UP_TIME.test(t)).join(", ");
+  return [...terms.filter((t) => FOLLOW_UP_TIME.test(t)), why && `for ${why}`].filter(Boolean).join(" ");
+};
+
 /**
  * Seed a picker from a value that may predate the bullet encoding. Thousands of
  * imported rows hold prose, often several lines of it, and `parseTerms` would collapse

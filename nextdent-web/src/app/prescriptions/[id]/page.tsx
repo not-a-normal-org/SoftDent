@@ -11,7 +11,7 @@ import { fmtDate, age } from "@/lib/format";
 import RxPrintMode from "@/components/RxPrintMode";
 import { RX_LABELS, asRxLang, type RxNoteKey } from "@/lib/rx-language";
 import { RX_FIELDS } from "@/lib/rx-fields";
-import { parseTerms } from "@/lib/history-terms";
+import { followUpLine, parseTerms } from "@/lib/history-terms";
 import { RX_BULLET, rxAdviceLines, rxCornerFromDetails, rxCornerLines, rxCornerStyle, rxNameSize, rxPageMargin } from "@/lib/rx-print";
 
 export default async function PrescriptionViewPage({
@@ -83,7 +83,7 @@ export default async function PrescriptionViewPage({
   // typed as prose has no bullets and is left exactly as it was written.
   const picked = Boolean(rx.advise?.includes("\u2022"));
   const advise = picked ? parseTerms(rx.advise).join("\n") : rx.advise;
-  const followUp = [rx.followUpDate && fmtDate(rx.followUpDate), rx.followUpReason].filter(Boolean).join("\n");
+  const followUp = [rx.followUpDate && fmtDate(rx.followUpDate), followUpLine(rx.followUpReason)].filter(Boolean).join("\n");
 
   // A quantity must never be split from its unit across a line ("০৫" / "দিন"), and a
   // dash stays with the word before it, so a wrapped dosing line can only break
