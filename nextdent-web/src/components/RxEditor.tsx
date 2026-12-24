@@ -10,10 +10,10 @@ import Combo, { type ComboOption } from "@/components/Combo";
 import { GENDERS } from "@/lib/patient-constants";
 import { composeDrug } from "@/lib/drug-format";
 import { RX_FIELDS, type RxField, type RxFieldKey } from "@/lib/rx-fields";
-import { RX_ADVICE_SETS, RX_VOCAB, mergeVocab } from "@/lib/rx-vocab";
+import { FOLLOW_UP_AFTER, RX_ADVICE_SETS, RX_VOCAB, mergeVocab } from "@/lib/rx-vocab";
 import { RX_LANGS, DEFAULT_RX_LANG, asRxLang, type RxLang } from "@/lib/rx-language";
 import { TermPickerField, DrugHistoryField } from "@/components/HistoryFields";
-import { seedTerms } from "@/lib/history-terms";
+import { seedTerms, splitFollowUp } from "@/lib/history-terms";
 import DateInput from "@/components/DateInput";
 
 type Line = { drug: string; dose: string; meal: string; duration: string };
@@ -109,9 +109,11 @@ export default function RxEditor({
   const [fields, setFields] = useState<Record<string, string>>(() => {
     const f: Record<string, string> = {};
     for (const c of CLINICAL) f[c.key] = (rx?.[c.key] as string) ?? "";
+    f.followUpReason = splitFollowUp(rx?.followUpReason).reason;
     if (!rx) for (const k of HISTORY_KEYS) if (!f[k].trim()) f[k] = historyOf(initialPatient)[k];
     return f;
   });
+  const [followUpAfter, setFollowUpAfter] = useState(() => splitFollowUp(rx?.followUpReason).after);
   // What the editor itself put into each history field. A field still holding exactly
   // that has not been touched by the doctor, so it follows the patient if they change;
   // anything the doctor wrote is left alone.
@@ -424,10 +426,17 @@ export default function RxEditor({
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{ADVICE.label}</span>
             {fieldInput(ADVICE)}
           </div>
-          <label className="block">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Follow-up date</span>
-            <DateInput name="followUpDate" defaultValue={toDateInput(rx?.followUpDate)} className={`mt-1 ${inputCls}`} />
-          </label>
+          <div className="space-y-4">
+            <label className="block">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Follow-up date</span>
+              <DateInput name="followUpDate" defaultValue={toDateInput(rx?.followUpDate)} className={`mt-1 ${inputCls}`} />
+            </label>
+            <label className="block">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Follow-up after</span>
+              <Combo name="followUpAfter" options={FOLLOW_UP_AFTER} value={followUpAfter} onChange={setFollowUpAfter} allowCustom wholeWords
+                placeholder="After 7 days, after 15 days…" emptyLabel="—" aria-label="Follow-up after" className={`mt-1 ${inputCls}`} />
+            </label>
+          </div>
           <div className="block">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{FOLLOW_UP.label}</span>
             {fieldInput(FOLLOW_UP)}

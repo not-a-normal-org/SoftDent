@@ -17,7 +17,7 @@ export const formatTerms = (terms: readonly string[]): string =>
   terms.length ? terms.map((t) => `• ${t}`).join(" ") : "";
 
 /** A follow-up entry that says when to come back, not why: "After 7 days", "2 weeks". */
-const FOLLOW_UP_TIME = /^(after|within|next|for)\s|^[0-9\u09E6-\u09EF]+\s*(days?|weeks?|months?|years?|দিন|সপ্তাহ|মাস|বছর)/i;
+const FOLLOW_UP_TIME = /^(after|within|next|every|when|if)\s|^(tomorrow|sos)\b|^[0-9\u09E6-\u09EF]+\s*(days?|weeks?|months?|years?|দিন|সপ্তাহ|মাস|বছর)/i;
 
 /**
  * The follow-up reason as it prints: "• After 7 days • Root canal • Crown" → "After 7 days
@@ -26,7 +26,7 @@ const FOLLOW_UP_TIME = /^(after|within|next|for)\s|^[0-9\u09E6-\u09EF]+\s*(days?
 export const followUpLine = (v: string | null | undefined): string => {
   if (!v?.includes("\u2022")) return v ?? "";
   const terms = parseTerms(v);
-  const why = terms.filter((t) => !FOLLOW_UP_TIME.test(t)).join(", ");
+  const why = terms.filter((t) => !FOLLOW_UP_TIME.test(t)).map((t) => t.replace(/^for\s+/i, "")).join(", ");
   return [...terms.filter((t) => FOLLOW_UP_TIME.test(t)), why && `for ${why}`].filter(Boolean).join(" ");
 };
 
@@ -40,6 +40,28 @@ export const seedTerms = (v: string | null | undefined): string[] =>
   (v ?? "").includes("\u2022")
     ? parseTerms(v)
     : (v ?? "").split("\n").map((t) => t.trim()).filter(Boolean);
+
+/**
+ * The time and the reason of a follow-up are one stored value, "• After 7 days • Root
+ * canal", and two boxes in the editor. Text typed without the picker stays whole, as the
+ * reason.
+ */
+export const splitFollowUp = (v: string | null | undefined): { after: string; reason: string } => {
+  const terms = v?.includes("\u2022") ? parseTerms(v) : [];
+  const times = terms.filter((t) => FOLLOW_UP_TIME.test(t));
+  if (!times.length) return { after: "", reason: v ?? "" };
+  return { after: times.join(", "), reason: formatTerms(terms.filter((t) => !FOLLOW_UP_TIME.test(t))) };
+};
+
+/** The two boxes back into the stored value. With no time, the reason is kept untouched. */
+export const joinFollowUp = (after: string | null, reason: string | null): string | null => {
+  const t = cleanTerm(after ?? "");
+  if (!t) return reason;
+  // "10 days" means after 10 days; and anything not recognised as a time would come
+  // back, and print, as a reason
+  const asIs = FOLLOW_UP_TIME.test(t) && !(/^\d/.test(t) && !/\blater\b/i.test(t));
+  return formatTerms([asIs ? t : `After ${t}`, ...seedTerms(reason)]);
+};
 
 /**
  * One row as the clinician typed it \u2192 one term as stored. A "\u2022" inside a row would

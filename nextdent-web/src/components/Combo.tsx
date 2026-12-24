@@ -53,6 +53,7 @@ export default function Combo({
   placeholder = "Select…",
   emptyLabel,
   allowCustom = false,
+  wholeWords = false,
   disabled = false,
   required = false,
   className = "",
@@ -72,6 +73,8 @@ export default function Combo({
   emptyLabel?: string;
   /** keep whatever was typed even when it matches nothing — replaces a datalist */
   allowCustom?: boolean;
+  /** match only from the start of a word: for numbers, where "5 days" must not find "15 days" */
+  wholeWords?: boolean;
   disabled?: boolean;
   required?: boolean;
   className?: string;
@@ -127,11 +130,11 @@ export default function Combo({
     const scored: { o: ComboOption; s: number }[] = [];
     for (const o of opts) {
       const s = score(o.label, q);
-      if (s >= 0) scored.push({ o, s });
+      if (s >= 0 && (!wholeWords || s <= 1)) scored.push({ o, s });
     }
     scored.sort((a, b) => a.s - b.s || a.o.label.length - b.o.label.length);
     return { rows: scored.slice(0, maxRender).map((x) => x.o), total: scored.length };
-  }, [opts, query, maxRender, search, remote, remoteFor]);
+  }, [opts, query, maxRender, search, remote, remoteFor, wholeWords]);
 
   // debounced remote lookup; the last response wins, earlier ones are discarded
   const seq = useRef(0);

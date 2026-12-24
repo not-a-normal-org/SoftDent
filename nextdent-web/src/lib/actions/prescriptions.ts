@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { asRxLang } from "@/lib/rx-language";
+import { joinFollowUp } from "@/lib/history-terms";
 
 export type RxFormState = { error?: string };
 
@@ -70,7 +71,7 @@ export async function saveRx(_prev: RxFormState, fd: FormData): Promise<RxFormSt
     procedurePerformed: str(fd, "procedurePerformed"),
     advise: str(fd, "advise"),
     followUpDate: dt(fd, "followUpDate"),
-    followUpReason: str(fd, "followUpReason"),
+    followUpReason: joinFollowUp(str(fd, "followUpAfter"), str(fd, "followUpReason")),
     randomName: anonymous ? str(fd, "randomName") : null,
     randomAge: anonymous ? str(fd, "randomAge") : null,
     randomSex: anonymous ? str(fd, "randomSex") : null,
