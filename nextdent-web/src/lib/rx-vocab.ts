@@ -472,6 +472,19 @@ export const RX_VOCAB: Readonly<Partial<Record<RxFieldKey, readonly RxVocabOptio
   treatmentPlan: PROCEDURES,
   // "Consultation only" sits where the document puts it: second, after scaling.
   procedurePerformed: [PROCEDURES[0], "Consultation only", ...PROCEDURES.slice(1)],
+  perniciousHabit: [
+    "Smoking",
+    "Betel nut / paan",
+    "Jorda",
+    "Gul",
+    "Alcohol",
+    "Bruxism (teeth grinding)",
+    "Nail biting",
+    "Thumb sucking",
+    "Mouth breathing",
+    "Tongue thrusting",
+    "Prolonged use of pacifiers",
+  ],
   // offered as whole sets (RX_ADVICE_SETS) and not line by line; listed so that it stays a picker
   advise: [],
   followUpReason: [

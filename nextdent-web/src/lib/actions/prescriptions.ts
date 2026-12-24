@@ -58,6 +58,7 @@ export async function saveRx(_prev: RxFormState, fd: FormData): Promise<RxFormSt
     complaints: str(fd, "complaints"),
     medicalHistory: str(fd, "medicalHistory"),
     drugHistory: str(fd, "drugHistory"),
+    perniciousHabit: str(fd, "perniciousHabit"),
     previousDentalHistory: str(fd, "previousDentalHistory"),
     findingsOnExamination: str(fd, "findingsOnExamination"),
     provisionalDiagnosis: str(fd, "provisionalDiagnosis"),

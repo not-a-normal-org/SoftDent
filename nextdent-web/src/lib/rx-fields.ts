@@ -10,6 +10,7 @@ export type RxFieldKey =
   | "complaints"
   | "medicalHistory"
   | "drugHistory"
+  | "perniciousHabit"
   | "findingsOnExamination"
   | "provisionalDiagnosis"
   | "differentialDiagnosis"
@@ -27,6 +28,7 @@ export const RX_FIELDS: RxField[] = [
   { key: "complaints", label: "Chief complaints", full: true },
   { key: "medicalHistory", label: "Medical history", full: true },
   { key: "drugHistory", label: "Drug history", full: true },
+  { key: "perniciousHabit", label: "Pernicious habit", full: true },
   { key: "findingsOnExamination", label: "Findings on examination", full: true },
   { key: "provisionalDiagnosis", label: "Provisional diagnosis", full: true },
   { key: "differentialDiagnosis", label: "Differential diagnosis", full: true },
