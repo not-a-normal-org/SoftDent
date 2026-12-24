@@ -538,6 +538,15 @@ export const RX_ADVICE_SETS: readonly { name: string; lines: readonly string[] }
     ],
   },
   {
+    name: "Tooth whitening",
+    lines: [
+      "1. Mild tooth sensitivity or gum irritation may occur temporarily and usually subsides within 24–48 hours.",
+      "2. Avoid tea, coffee, red wine, cola, dark-coloured juices, turmeric, beetroot, soy sauce and other strongly pigmented foods for at least 48 hours, preferably 72 hours.",
+      "3. Avoid smoking, tobacco and betel nut (paan).",
+      "4. Avoid acidic foods and beverages for the first 24 hours.",
+    ],
+  },
+  {
     name: "Oral Hygiene Instructions",
     lines: [
       "1. First use fluoridated dental floss to clean the area between teeth.",
