@@ -139,7 +139,7 @@ body {
 .rx-advice-bullet { flex: none; width: 5pt; height: 1lh; margin: 0 5pt 0 3pt; background: linear-gradient(#000, #000) center / 5pt 5pt no-repeat; }
 .rx-advice-line > div { min-width: 0; }
 
-/* The right side of the body: medicines, then advice and follow-up below them. The
+/* The right side of the body: medicines, then advice below them. The
    clinic wants two columns, not three, so the advice is set off from the medicines by
    a stationery hairline across the column rather than a column of its own. */
 /* spacing trimmed so the heaviest real prescription (#1951: eight medicines and long
@@ -157,7 +157,6 @@ body {
 /* Dosing mixes English with Bangla: Latin stays in the sheet's Times, and only the
    Bengali glyphs (which Times lacks) fall through to the Bengali face. */
 .rx-paper .bn { font-family: "Times New Roman", Times, var(--font-bengali), serif; }
-.rx-extra + .rx-extra { margin-top: 14pt; }
 
 .rx-foot { flex: none; height: 73pt; background: var(--rx-hline) top / 100% 1px no-repeat; padding-top: 14pt; text-align: center; font-size: 9pt; font-weight: 700; }
 

@@ -83,7 +83,7 @@ export default async function PrescriptionViewPage({
   // typed as prose has no bullets and is left exactly as it was written.
   const picked = Boolean(rx.advise?.includes("\u2022"));
   const advise = picked ? parseTerms(rx.advise).join("\n") : rx.advise;
-  const hasSide = Boolean(advise || rx.followUpDate || rx.followUpReason);
+  const followUp = [rx.followUpDate && fmtDate(rx.followUpDate), rx.followUpReason].filter(Boolean).join("\n");
 
   // A quantity must never be split from its unit across a line ("০৫" / "দিন"), and a
   // dash stays with the word before it, so a wrapped dosing line can only break
@@ -178,11 +178,17 @@ export default async function PrescriptionViewPage({
                   <div className="rx-note-text">{n.text}</div>
                 </section>
               ))}
+              {/* last in this column, where the clinic wants it (Dec 2026) */}
+              {followUp && (
+                <section className="rx-note">
+                  <div className="rx-note-label">{L.followUp}</div>
+                  <div className="rx-note-text">{keepUnits(followUp)}</div>
+                </section>
+              )}
             </div>
 
-            {/* Medicines, then advice and follow-up beneath them, divided by a hairline —
-                two columns, as the clinic asked, not three. The divider exists only when
-                there is advice or a follow-up to put under it. */}
+            {/* Medicines, then advice beneath them, divided by a hairline — two columns, as
+                the clinic asked, not three. No advice, no divider. */}
             <div className="rx-meds">
               <div>
                 <Image src="/rx-mark.png" alt="Rx." width={372} height={190} unoptimized loading="eager" className="rx-mark" />
@@ -208,30 +214,18 @@ export default async function PrescriptionViewPage({
 
               {/* Advice reads as guidance to the patient, so it gets the stationery's own
                   heading style rather than colour — prescriptions get photocopied. */}
-              {hasSide && (
+              {advise && (
                 <aside className="rx-side">
-                  {advise && (
-                    <div className="rx-extra">
-                      <div className="rx-note-label">{L.advice}</div>
-                      <div className="rx-note-text bn">
-                        {rxAdviceLines(advise, picked).map((l, i) => (
-                          <div key={i} className="rx-advice-line">
-                            {l.mark === RX_BULLET ? <span className="rx-advice-bullet" /> : l.mark && <span className="rx-advice-mark">{l.mark}</span>}
-                            {/* a blank line keeps its height */}
-                            <div>{keepUnits(l.text) || "\u00A0"}</div>
-                          </div>
-                        ))}
+                  <div className="rx-note-label">{L.advice}</div>
+                  <div className="rx-note-text bn">
+                    {rxAdviceLines(advise, picked).map((l, i) => (
+                      <div key={i} className="rx-advice-line">
+                        {l.mark === RX_BULLET ? <span className="rx-advice-bullet" /> : l.mark && <span className="rx-advice-mark">{l.mark}</span>}
+                        {/* a blank line keeps its height */}
+                        <div>{keepUnits(l.text) || "\u00A0"}</div>
                       </div>
-                    </div>
-                  )}
-                  {(rx.followUpDate || rx.followUpReason) && (
-                    <div className="rx-extra">
-                      <div className="rx-note-label">{L.followUp}</div>
-                      <div className="rx-note-text">
-                        {keepUnits([rx.followUpDate && fmtDate(rx.followUpDate), rx.followUpReason].filter(Boolean).join("\n"))}
-                      </div>
-                    </div>
-                  )}
+                    ))}
+                  </div>
                 </aside>
               )}
             </div>
