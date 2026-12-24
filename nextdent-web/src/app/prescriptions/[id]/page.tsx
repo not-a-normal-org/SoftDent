@@ -12,7 +12,7 @@ import RxPrintMode from "@/components/RxPrintMode";
 import { RX_LABELS, asRxLang, type RxNoteKey } from "@/lib/rx-language";
 import { RX_FIELDS } from "@/lib/rx-fields";
 import { parseTerms } from "@/lib/history-terms";
-import { rxCornerFromDetails, rxCornerLines, rxCornerStyle, rxNameSize, rxPageMargin } from "@/lib/rx-print";
+import { RX_BULLET, rxAdviceLines, rxCornerFromDetails, rxCornerLines, rxCornerStyle, rxNameSize, rxPageMargin } from "@/lib/rx-print";
 
 export default async function PrescriptionViewPage({
   params, searchParams,
@@ -81,14 +81,17 @@ export default async function PrescriptionViewPage({
   // Advice picked from the clinic's list posts as "• line • line"; the post-extraction
   // instructions are seven full sentences, so each gets its own printed line. Advice
   // typed as prose has no bullets and is left exactly as it was written.
-  const advise = rx.advise?.includes("\u2022") ? parseTerms(rx.advise).join("\n") : rx.advise;
+  const picked = Boolean(rx.advise?.includes("\u2022"));
+  const advise = picked ? parseTerms(rx.advise).join("\n") : rx.advise;
   const hasSide = Boolean(advise || rx.followUpDate || rx.followUpReason);
 
   // A quantity must never be split from its unit across a line ("০৫" / "দিন"), and a
   // dash stays with the word before it, so a wrapped dosing line can only break
   // between whole instructions. Non-breaking spaces do it without stopping a long
   // sentence — the suppository directions, the post-extraction advice — from wrapping.
-  const keepUnits = (t: string) => t.replace(/([0-9\u09E6-\u09EF])[ \t]+(?=\S)/g, "$1\u00A0");
+  // A range ("7-10 days") stays whole too: a word joiner stops the break after its hyphen.
+  const keepUnits = (t: string) =>
+    t.replace(/([0-9\u09E6-\u09EF])[ \t]+(?=\S)/g, "$1\u00A0").replace(/([0-9\u09E6-\u09EF]-)(?=[0-9\u09E6-\u09EF])/g, "$1\u2060");
 
   // The PDF renderer asks for a format in the URL. Apply it in the server HTML itself
   // rather than waiting for RxPrintMode's effect, so the PDF can never be taken before
@@ -210,7 +213,15 @@ export default async function PrescriptionViewPage({
                   {advise && (
                     <div className="rx-extra">
                       <div className="rx-note-label">{L.advice}</div>
-                      <div className="rx-note-text bn">{keepUnits(advise)}</div>
+                      <div className="rx-note-text bn">
+                        {rxAdviceLines(advise, picked).map((l, i) => (
+                          <div key={i} className="rx-advice-line">
+                            {l.mark === RX_BULLET ? <span className="rx-advice-bullet" /> : l.mark && <span className="rx-advice-mark">{l.mark}</span>}
+                            {/* a blank line keeps its height */}
+                            <div>{keepUnits(l.text) || "\u00A0"}</div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                   {(rx.followUpDate || rx.followUpReason) && (

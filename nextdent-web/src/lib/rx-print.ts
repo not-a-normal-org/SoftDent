@@ -28,6 +28,22 @@ const fitPt = (text: string, widthMm: number, max: number) =>
  */
 export const rxNameSize = (name: string): number => Math.max(8, fitPt(name, 72, 11));
 
+export const RX_BULLET = "◾";
+
+/**
+ * Splits advice into lines, each with the bullet or number it was typed with set apart, so
+ * that a line too long for the column wraps under its own text and not under the bullet.
+ * A number followed straight by another ("1.5 ml") is part of the sentence, not a marker.
+ * Every bullet comes back as RX_BULLET, whichever one was typed. `bulleted` gives one to each
+ * line that has neither, for advice from the picker, which stores no bullet of its own.
+ */
+export const rxAdviceLines = (advice: string, bulleted = false): { mark: string; text: string }[] =>
+  advice.replace(/\s+$/, "").split(/\r?\n/).map((line) => {
+    const m = /^\s*([◾◼■▪•●]\uFE0F?|[0-9০-৯]{1,2}[.)](?![0-9০-৯]))\s*(\S.*)$/.exec(line);
+    if (!m) return { mark: bulleted && line.trim() ? RX_BULLET : "", text: line };
+    return { mark: /[0-9০-৯]/.test(m[1]) ? m[1] : RX_BULLET, text: m[2] };
+  });
+
 // ── the doctor's corner ─────────────────────────────────────────────────────────
 // Stored as plain text, one line each; a bold line is wrapped in **two stars**.
 

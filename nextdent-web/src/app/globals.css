@@ -131,6 +131,13 @@ body {
 .rx-note + .rx-note { margin-top: 7pt; }
 .rx-note-label { font-size: 10pt; font-weight: 700; text-decoration: underline; text-underline-offset: 1.5pt; }
 .rx-note-text { margin-top: 3pt; white-space: pre-wrap; }
+/* the bullet stands in a column of its own, so a long line wraps under its text */
+.rx-advice-line { display: flex; break-inside: avoid; }
+.rx-advice-mark { flex: none; margin-right: 4pt; }
+/* drawn, not typed: few fonts have the square, so it would differ from device to device.
+   Centred on the first line, whose height is the text's own */
+.rx-advice-bullet { flex: none; width: 5pt; height: 1lh; margin: 0 5pt 0 3pt; background: linear-gradient(#000, #000) center / 5pt 5pt no-repeat; }
+.rx-advice-line > div { min-width: 0; }
 
 /* The right side of the body: medicines, then advice and follow-up below them. The
    clinic wants two columns, not three, so the advice is set off from the medicines by
