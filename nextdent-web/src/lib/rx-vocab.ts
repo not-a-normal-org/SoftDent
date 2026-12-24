@@ -512,6 +512,16 @@ export const RX_ADVICE_SETS: readonly { name: string; lines: readonly string[] }
       "৭ দিন পরে এসে সেলাই কেটে যাবেন।",
     ],
   },
+  { name: "Scaling", lines: ["Avoid taking hot food and drinks for next 24 hours."] },
+  { name: "Temporary Filling", lines: ["Avoid taking food and drinks for next 1 hour."] },
+  {
+    name: "Crown cementation",
+    lines: [
+      "Avoid taking food and drinks for next 1 hour.",
+      "Avoid biting on this newly cemented tooth for next 24 hours.",
+      "Always use dental floss for proximal cleaning of the crown.",
+    ],
+  },
 ];
 
 /**
