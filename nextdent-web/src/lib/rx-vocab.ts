@@ -522,6 +522,16 @@ export const RX_ADVICE_SETS: readonly { name: string; lines: readonly string[] }
       "Always use dental floss for proximal cleaning of the crown.",
     ],
   },
+  {
+    // steps in order, so numbered: the number prints in place of the bullet
+    name: "Oral Hygiene Instructions",
+    lines: [
+      "1. First use fluoridated dental floss to clean the area between teeth.",
+      "2. Brush your teeth twice daily in modified Bass method, after breakfast and before going to bed.",
+      "3. When the bristles of your toothbrush become frayed or bent, you should stop using it and replace it with a new toothbrush.",
+      "4. Use mouthwash after 30 minutes of tooth brushing.",
+    ],
+  },
 ];
 
 /**
