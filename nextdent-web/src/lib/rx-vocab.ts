@@ -8,6 +8,7 @@
 // it is served by the 34,914-row drug catalogue instead.
 
 import type { RxFieldKey } from "./rx-fields";
+import type { RxLang } from "./rx-language";
 
 /** A plain option, or one with a dropdown-only hint for the context it belongs to. */
 export type RxVocabOption = string | { value: string; hint: string };
@@ -484,75 +485,150 @@ export const RX_VOCAB: Readonly<Partial<Record<RxFieldKey, readonly RxVocabOptio
   ],
 };
 
+export type RxAdviceSet = { name: string; lines: readonly Record<RxLang, string>[] };
+
 /**
  * Post-operative instructions, one set per procedure. The editor adds a whole set in one
- * click, since the clinic gives them together. The clinic's own wording, verbatim (Dec 2026).
+ * click, since the clinic gives them together, and switches it between the languages line
+ * by line. The English is the clinic's own wording (Dec 2026); the Bangla is translated
+ * from it, and to be checked by the clinic. A line that starts with a number prints with
+ * that number in place of the bullet.
  */
-export const RX_ADVICE_SETS: readonly { name: string; lines: readonly string[] }[] = [
+export const RX_ADVICE_SETS: readonly RxAdviceSet[] = [
   {
     name: "Extraction",
     lines: [
-      "Bite firmly on the gauze pad for 1 hour.",
-      "If bleeding continues, moisten a gauze or cotton with cold water, place it on surgical site and bite firmly for another 1 hour.",
-      "Apply an ice pack to the cheek: 20 minutes on and 20 minutes off manner.",
-      "A small amount of oozing(mild bleeding) for 24 hours is normal.",
-      "For the first 24 hrs, avoid rinsing or spitting, smoking or vaping, taking hot, spicy, crunchy and hard food.",
-      "After 24 hrs, rinse gently with warm salt water 4/5 times daily for next 2/3 weeks.",
-      "Pls visit us for stitches removal or follow-up within 7-10 days.",
+      {
+        en: "Bite firmly on the gauze pad for 1 hour.",
+        bn: "গজ প্যাডটি ১ ঘন্টা শক্ত করে কামড়ে ধরে রাখবেন।",
+      },
+      {
+        en: "If bleeding continues, moisten a gauze or cotton with cold water, place it on surgical site and bite firmly for another 1 hour.",
+        bn: "রক্ত পড়া বন্ধ না হলে গজ বা তুলা ঠান্ডা পানিতে ভিজিয়ে দাঁত তোলার জায়গায় রেখে আরও ১ ঘন্টা শক্ত করে কামড়ে ধরে রাখবেন।",
+      },
+      {
+        en: "Apply an ice pack to the cheek: 20 minutes on and 20 minutes off manner.",
+        bn: "গালে বরফের সেঁক দেবেন: ২০ মিনিট দেবেন, ২০ মিনিট বিরতি দেবেন।",
+      },
+      {
+        en: "A small amount of oozing(mild bleeding) for 24 hours is normal.",
+        bn: "২৪ ঘন্টা পর্যন্ত অল্প রক্ত চুইয়ে পড়া (সামান্য রক্তপাত) স্বাভাবিক।",
+      },
+      {
+        en: "For the first 24 hrs, avoid rinsing or spitting, smoking or vaping, taking hot, spicy, crunchy and hard food.",
+        bn: "প্রথম ২৪ ঘন্টা কুলকুচি করবেন না, থুথু ফেলবেন না, ধূমপান বা ভেপিং করবেন না এবং গরম, ঝাল, মচমচে ও শক্ত খাবার খাবেন না।",
+      },
+      {
+        en: "After 24 hrs, rinse gently with warm salt water 4/5 times daily for next 2/3 weeks.",
+        bn: "২৪ ঘন্টা পর থেকে কুসুম গরম লবণ পানি দিয়ে দিনে ৪/৫ বার আলতোভাবে কুলকুচি করবেন, পরবর্তী ২/৩ সপ্তাহ।",
+      },
+      {
+        en: "Pls visit us for stitches removal or follow-up within 7-10 days.",
+        bn: "সেলাই কাটা বা ফলো-আপের জন্য ৭-১০ দিনের মধ্যে আসবেন।",
+      },
     ],
   },
   {
-    name: "Extraction Bangla",
+    name: "Scaling",
     lines: [
-      "আধাঘন্টা / একঘন্টা পর তুলা ফেলবেন।",
-      "২৪ ঘন্টা জোরে বা চুষে থুথু ফেলবেন না ও কুলকুচি করবেন না।",
-      "২৪ ঘন্টা নরম ও ঠান্ডা খাবার খাবেন।",
-      "২৪ ঘন্টা পর থেকে দিনে ৬-৭ বার কুসুম গরম লবন পানিতে কুলকুচি করবেন।",
-      "৭ দিন পরে আসবেন।",
-      "৭ দিন পরে এসে সেলাই কেটে যাবেন।",
+      {
+        en: "Avoid taking hot food and drinks for next 24 hours.",
+        bn: "পরবর্তী ২৪ ঘন্টা গরম খাবার ও পানীয় খাবেন না।",
+      },
     ],
   },
-  { name: "Scaling", lines: ["Avoid taking hot food and drinks for next 24 hours."] },
-  { name: "Temporary Filling", lines: ["Avoid taking food and drinks for next 1 hour."] },
+  {
+    name: "Temporary Filling",
+    lines: [
+      {
+        en: "Avoid taking food and drinks for next 1 hour.",
+        bn: "পরবর্তী ১ ঘন্টা কোনো খাবার বা পানীয় খাবেন না।",
+      },
+    ],
+  },
   {
     name: "RCT in posterior teeth",
     lines: [
-      "Avoid chewing on the treated tooth during the root canal treatment.",
-      "Do not use that tooth for biting or chewing until the prosthetic crown (cap) has been placed.",
+      {
+        en: "Avoid chewing on the treated tooth during the root canal treatment.",
+        bn: "রুট ক্যানেল চিকিৎসা চলাকালীন ওই দাঁত দিয়ে চিবাবেন না।",
+      },
+      {
+        en: "Do not use that tooth for biting or chewing until the prosthetic crown (cap) has been placed.",
+        bn: "কৃত্রিম ক্রাউন (ক্যাপ) না বসানো পর্যন্ত ওই দাঁত দিয়ে কামড়াবেন না বা চিবাবেন না।",
+      },
     ],
   },
   {
     name: "Crown cementation",
     lines: [
-      "Avoid taking food and drinks for next 1 hour.",
-      "Avoid biting on this newly cemented tooth for next 24 hours.",
-      "Always use dental floss for proximal cleaning of the crown.",
+      {
+        en: "Avoid taking food and drinks for next 1 hour.",
+        bn: "পরবর্তী ১ ঘন্টা কোনো খাবার বা পানীয় খাবেন না।",
+      },
+      {
+        en: "Avoid biting on this newly cemented tooth for next 24 hours.",
+        bn: "নতুন লাগানো দাঁতটি দিয়ে পরবর্তী ২৪ ঘন্টা কামড়াবেন না।",
+      },
+      {
+        en: "Always use dental floss for proximal cleaning of the crown.",
+        bn: "ক্রাউনের দুই পাশের ফাঁক পরিষ্কার করতে সব সময় ডেন্টাল ফ্লস ব্যবহার করবেন।",
+      },
     ],
   },
   {
-    // steps in order, so numbered: the number prints in place of the bullet
     name: "Deep Margin Elevation (DME)",
     lines: [
-      "1. Avoid hot food and drinks for next 24 hours.",
-      "2. After 24 hours, rinse gently with warm salt water 4/5 times daily for next 3 weeks.",
+      {
+        en: "1. Avoid hot food and drinks for next 24 hours.",
+        bn: "১. পরবর্তী ২৪ ঘন্টা গরম খাবার ও পানীয় খাবেন না।",
+      },
+      {
+        en: "2. After 24 hours, rinse gently with warm salt water 4/5 times daily for next 3 weeks.",
+        bn: "২. ২৪ ঘন্টা পর থেকে কুসুম গরম লবণ পানি দিয়ে দিনে ৪/৫ বার আলতোভাবে কুলকুচি করবেন, পরবর্তী ৩ সপ্তাহ।",
+      },
     ],
   },
   {
     name: "Tooth whitening",
     lines: [
-      "1. Mild tooth sensitivity or gum irritation may occur temporarily and usually subsides within 24–48 hours.",
-      "2. Avoid tea, coffee, red wine, cola, dark-coloured juices, turmeric, beetroot, soy sauce and other strongly pigmented foods for at least 48 hours, preferably 72 hours.",
-      "3. Avoid smoking, tobacco and betel nut (paan).",
-      "4. Avoid acidic foods and beverages for the first 24 hours.",
+      {
+        en: "1. Mild tooth sensitivity or gum irritation may occur temporarily and usually subsides within 24–48 hours.",
+        bn: "১. সাময়িকভাবে দাঁতে হালকা শিরশির ভাব বা মাড়িতে জ্বালাপোড়া হতে পারে, যা সাধারণত ২৪–৪৮ ঘন্টার মধ্যে কমে যায়।",
+      },
+      {
+        en: "2. Avoid tea, coffee, red wine, cola, dark-coloured juices, turmeric, beetroot, soy sauce and other strongly pigmented foods for at least 48 hours, preferably 72 hours.",
+        bn: "২. কমপক্ষে ৪৮ ঘন্টা, সম্ভব হলে ৭২ ঘন্টা চা, কফি, রেড ওয়াইন, কোলা, গাঢ় রঙের জুস, হলুদ, বিট, সয়া সস ও অন্যান্য গাঢ় রঙের খাবার খাবেন না।",
+      },
+      {
+        en: "3. Avoid smoking, tobacco and betel nut (paan).",
+        bn: "৩. ধূমপান, তামাক ও পান-সুপারি থেকে বিরত থাকবেন।",
+      },
+      {
+        en: "4. Avoid acidic foods and beverages for the first 24 hours.",
+        bn: "৪. প্রথম ২৪ ঘন্টা টক (অ্যাসিডযুক্ত) খাবার ও পানীয় খাবেন না।",
+      },
     ],
   },
   {
     name: "Oral Hygiene Instructions",
     lines: [
-      "1. First use fluoridated dental floss to clean the area between teeth.",
-      "2. Brush your teeth twice daily in modified Bass method, after breakfast and before going to bed.",
-      "3. When the bristles of your toothbrush become frayed or bent, you should stop using it and replace it with a new toothbrush.",
-      "4. Use mouthwash after 30 minutes of tooth brushing.",
+      {
+        en: "1. First use fluoridated dental floss to clean the area between teeth.",
+        bn: "১. প্রথমে ফ্লোরাইডযুক্ত ডেন্টাল ফ্লস দিয়ে দুই দাঁতের মাঝের জায়গা পরিষ্কার করবেন।",
+      },
+      {
+        en: "2. Brush your teeth twice daily in modified Bass method, after breakfast and before going to bed.",
+        bn: "২. \"মডিফাইড বাস\" পদ্ধতিতে দিনে দুইবার দাঁত ব্রাশ করবেন, সকালে নাস্তার পরে এবং রাতে ঘুমানোর আগে।",
+      },
+      {
+        en: "3. When the bristles of your toothbrush become frayed or bent, you should stop using it and replace it with a new toothbrush.",
+        bn: "৩. টুথব্রাশের আঁশ ছড়িয়ে গেলে বা বেঁকে গেলে সেটি আর ব্যবহার না করে নতুন টুথব্রাশ নেবেন।",
+      },
+      {
+        en: "4. Use mouthwash after 30 minutes of tooth brushing.",
+        bn: "৪. দাঁত ব্রাশ করার ৩০ মিনিট পরে মাউথওয়াশ ব্যবহার করবেন।",
+      },
     ],
   },
 ];

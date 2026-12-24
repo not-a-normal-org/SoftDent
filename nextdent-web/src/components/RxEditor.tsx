@@ -241,6 +241,7 @@ export default function RxEditor({
         ariaLabel={c.label}
         rowLabel={c.label}
         sets={c.key === "advise" ? RX_ADVICE_SETS : undefined}
+        setsLang={lang}
       />
     );
   }

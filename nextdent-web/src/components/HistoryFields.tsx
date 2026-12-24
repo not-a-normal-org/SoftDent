@@ -6,6 +6,8 @@ import {
   seedTerms, cleanTerm, termsToPost, parseDrugHistory, drugHistoryToPost, type DrugHistoryRow,
 } from "@/lib/history-terms";
 import { searchDrugs } from "@/lib/drug-search-client";
+import type { RxAdviceSet } from "@/lib/rx-vocab";
+import type { RxLang } from "@/lib/rx-language";
 
 /**
  * The prescription's term pickers — history, and now every clinical heading that has
@@ -178,6 +180,9 @@ function usePicker(rows: unknown) {
 
 type Row = { id: number; text: string };
 
+/** A row as compared with a line of a set: no bullet of its own, no stray spaces or case. */
+const bareLine = (t: string) => cleanTerm(t).replace(/^[◾◼■▪●]\uFE0F?\s*/, "").toLowerCase();
+
 /**
  * Pick terms out of a vocabulary, or type one the vocabulary does not have yet, and
  * write on from there.
@@ -187,7 +192,7 @@ type Row = { id: number; text: string };
  * named terms, not prose — and they all have to post the same "• A • B" string.
  */
 export function TermPickerField({
-  name, defaultValue, options, placeholder = "Add…", ariaLabel = "Add a term", rowLabel, sets,
+  name, defaultValue, options, placeholder = "Add…", ariaLabel = "Add a term", rowLabel, sets, setsLang = "en",
 }: {
   name: string;
   defaultValue?: string | null;
@@ -198,8 +203,10 @@ export function TermPickerField({
   ariaLabel?: string;
   /** names the rows, numbered: "Chief complaints 1" */
   rowLabel?: string;
-  /** named groups of terms, each added whole with one button */
-  sets?: readonly { name: string; lines: readonly string[] }[];
+  /** named groups of terms, each added whole with one button, in either language */
+  sets?: readonly RxAdviceSet[];
+  /** the language they start in, until something is written: then it is that one */
+  setsLang?: RxLang;
 }) {
   // what the record held when the form opened: posted back as-is until it is edited
   const [original] = useState(defaultValue ?? "");
@@ -226,13 +233,26 @@ export function TermPickerField({
 
   // only the lines not there yet, so a second click repeats nothing and brings back
   // any that were removed; a line from a prescription template carries its own bullet
-  const missing = (lines: readonly string[]) => {
-    const bare = (t: string) => cleanTerm(t).replace(/^[◾◼■▪●]\uFE0F?\s*/, "").toLowerCase();
-    const have = new Set(rows.map((r) => bare(r.text)));
-    return lines.filter((l) => !have.has(bare(l)));
+  const [pickedLang, setPickedLang] = useState<RxLang | null>(() =>
+    !defaultValue?.trim() ? null : /[\u0980-\u09FF]/.test(defaultValue) ? "bn" : "en");
+  const adviceLang = pickedLang ?? setsLang;
+  const missing = (set: RxAdviceSet) => {
+    const have = new Set(rows.map((r) => bareLine(r.text)));
+    return set.lines.map((l) => l[adviceLang]).filter((l) => !have.has(bareLine(l)));
   };
-  const addSet = (lines: readonly string[]) =>
-    setRows((rs) => [...rs, ...missing(lines).map((text) => ({ id: newRowId(), text }))]);
+  const addSet = (set: RxAdviceSet) => {
+    const added = missing(set).map((text) => ({ id: newRowId(), text }));
+    setPickedLang(adviceLang); // settled now: later lines must match these
+    setRows((rs) => [...rs, ...added]);
+  };
+  // Lines from a set change language with the switch. One the clinician has written on
+  // stays as it is: there is no translation of what they wrote.
+  const switchLang = (to: RxLang) => {
+    setPickedLang(to);
+    const from = to === "bn" ? "en" : "bn";
+    const other = new Map((sets ?? []).flatMap((s) => s.lines.map((l) => [bareLine(l[from]), l[to]] as const)));
+    setRows((rs) => rs.map((r) => ({ ...r, text: other.get(bareLine(r.text)) ?? r.text })));
+  };
 
   const remove = (id: number, byKeyboard: boolean) => {
     const i = rows.findIndex((r) => r.id === id);
@@ -258,17 +278,32 @@ export function TermPickerField({
     <div className="mt-1 space-y-1.5">
       <input type="hidden" name={name} value={termsToPost(original, rows.map((r) => r.text))} />
       {sets && (
-        <div className="flex flex-wrap gap-1.5 pb-1">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1">
+          <div role="group" aria-label="Advice language" className="mr-1 inline-flex overflow-hidden rounded-lg border border-slate-300 dark:border-slate-700">
+            {(["en", "bn"] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => switchLang(l)}
+                aria-pressed={adviceLang === l}
+                className={`px-3 py-1 text-sm font-medium transition ${adviceLang === l
+                  ? "bg-teal-600 text-white"
+                  : "bg-white text-slate-600 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"}`}
+              >
+                {l === "en" ? "English" : "বাংলা"}
+              </button>
+            ))}
+          </div>
           {sets.map((s) => (
             <button
               key={s.name}
               type="button"
-              disabled={missing(s.lines).length === 0}
-              onClick={() => addSet(s.lines)}
+              disabled={missing(s).length === 0}
+              onClick={() => addSet(s)}
               title={`Add all ${s.lines.length} lines`}
               className="rounded-full border border-teal-300 bg-white px-3 py-1 text-sm font-medium text-teal-700 transition hover:bg-teal-50 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-white dark:border-teal-500/40 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-teal-500/10"
             >
-              {missing(s.lines).length === 0 ? "✓" : "+"} {s.name}
+              {missing(s).length === 0 ? "✓" : "+"} {s.name}
             </button>
           ))}
         </div>
