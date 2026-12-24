@@ -91,7 +91,7 @@ export default async function PrescriptionViewPage({
   // sentence — the suppository directions, the post-extraction advice — from wrapping.
   // A range ("7-10 days") stays whole too: a word joiner stops the break after its hyphen.
   const keepUnits = (t: string) =>
-    t.replace(/([0-9\u09E6-\u09EF])[ \t]+(?=\S)/g, "$1\u00A0").replace(/([0-9\u09E6-\u09EF]-)(?=[0-9\u09E6-\u09EF])/g, "$1\u2060");
+    t.replace(/([0-9\u09E6-\u09EF])[ \t]+(?=\S)/g, "$1\u00A0").replace(/([0-9\u09E6-\u09EF][-\u2013])(?=[0-9\u09E6-\u09EF])/g, "$1\u2060");
 
   // The PDF renderer asks for a format in the URL. Apply it in the server HTML itself
   // rather than waiting for RxPrintMode's effect, so the PDF can never be taken before
