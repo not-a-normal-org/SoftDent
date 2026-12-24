@@ -487,15 +487,8 @@ export const RX_VOCAB: Readonly<Partial<Record<RxFieldKey, readonly RxVocabOptio
   ],
   // offered as whole sets (RX_ADVICE_SETS) and not line by line; listed so that it stays a picker
   advise: [],
-  followUpReason: [
-    "After 7 days",
-    "After 2 weeks",
-    "After 3 weeks",
-    "After 1 month",
-    "After 3 months",
-    "After 6 months",
-    "After 1 year",
-  ],
+  // what is to be done on the day; when to come back is the follow-up date
+  followUpReason: PROCEDURES,
 };
 
 export type RxAdviceSet = { name: string; lines: readonly Record<RxLang, string>[] };
