@@ -515,6 +515,13 @@ export const RX_ADVICE_SETS: readonly { name: string; lines: readonly string[] }
   { name: "Scaling", lines: ["Avoid taking hot food and drinks for next 24 hours."] },
   { name: "Temporary Filling", lines: ["Avoid taking food and drinks for next 1 hour."] },
   {
+    name: "RCT in posterior teeth",
+    lines: [
+      "Avoid chewing on the treated tooth during the root canal treatment.",
+      "Do not use that tooth for biting or chewing until the prosthetic crown (cap) has been placed.",
+    ],
+  },
+  {
     name: "Crown cementation",
     lines: [
       "Avoid taking food and drinks for next 1 hour.",
