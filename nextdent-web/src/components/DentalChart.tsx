@@ -15,6 +15,7 @@ import {
 import { caseStatusTone } from "@/lib/case-constants";
 import Combo, { type ComboOption } from "@/components/Combo";
 import { fmtDate, taka, toDateInput } from "@/lib/format";
+import DateInput from "@/components/DateInput";
 
 const Q1 = ["18", "17", "16", "15", "14", "13", "12", "11"]; // upper right
 const Q2 = ["21", "22", "23", "24", "25", "26", "27", "28"]; // upper left
@@ -272,7 +273,7 @@ function PlanForm({
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-xs text-slate-500 dark:text-slate-400">
           Date
-          <input type="date" name="treatmentDate" defaultValue={toDateInput(new Date())} className={`${field} mt-1 w-full`} />
+          <DateInput name="treatmentDate" defaultValue={toDateInput(new Date())} className={`${field} mt-1 w-full`} />
         </label>
         <label className="block text-xs text-slate-500 dark:text-slate-400" title="Counts toward the patient's bill — leave empty until the work is priced">
           Fee ৳ (optional)

@@ -7,6 +7,7 @@ import { toDateInput } from "@/lib/format";
 import { LAB_STATUSES, WORK_TYPES } from "@/lib/lab-constants";
 import PatientPicker from "@/components/PatientPicker";
 import Combo from "@/components/Combo";
+import DateInput from "@/components/DateInput";
 
 type Order = {
   id: number; labId: number; workType: string | null; toothFdi: string | null; shade: string | null;
@@ -61,11 +62,11 @@ export default function LabOrderForm({
             allowCustom placeholder="A2" emptyLabel="—" aria-label="Shade" className={inputCls} /></label>
 
         <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Sent</span>
-          <input type="date" name="sentAt" defaultValue={toDateInput(o?.sentAt) || toDateInput(new Date())} className={inputCls} /></label>
+          <DateInput name="sentAt" defaultValue={toDateInput(o?.sentAt) || toDateInput(new Date())} className={inputCls} /></label>
         <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Expected back</span>
-          <input type="date" name="expectedAt" defaultValue={toDateInput(o?.expectedAt)} className={inputCls} /></label>
+          <DateInput name="expectedAt" defaultValue={toDateInput(o?.expectedAt)} className={inputCls} /></label>
         <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Received</span>
-          <input type="date" name="receivedAt" defaultValue={toDateInput(o?.receivedAt)} className={inputCls} /></label>
+          <DateInput name="receivedAt" defaultValue={toDateInput(o?.receivedAt)} className={inputCls} /></label>
 
         <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Status</span>
           <Combo name="status"

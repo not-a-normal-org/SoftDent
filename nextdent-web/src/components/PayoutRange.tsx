@@ -2,10 +2,11 @@ import Link from "next/link";
 import {
   type DayRange, rangePresets, rangeLabel, shiftRange, sameRange, rangeParams, withQuery,
 } from "@/lib/payout-period";
+import DateInput from "@/components/DateInput";
 
 /**
  * The payouts pages' date-range control: presets, previous/next period, and a from/to
- * form. Plain links and a GET form, so it needs no client JS and every range is a URL
+ * form. Plain links and a GET form, so every range is a URL
  * (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, both optional; neither means all time).
  *
  * Deliberately self-contained: the app-wide range picker being built on another branch
@@ -51,11 +52,11 @@ export default function PayoutRange({ path, range, keep = {} }: {
         {Object.entries(keep).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <label className="block min-w-0 text-xs text-slate-500 dark:text-slate-400">
           From
-          <input type="date" name="from" defaultValue={range.from ?? ""} className={`mt-1 sm:w-40 ${input}`} />
+          <DateInput name="from" defaultValue={range.from ?? ""} className={`mt-1 sm:w-40 ${input}`} />
         </label>
         <label className="block min-w-0 text-xs text-slate-500 dark:text-slate-400">
           To
-          <input type="date" name="to" defaultValue={range.to ?? ""} className={`mt-1 sm:w-40 ${input}`} />
+          <DateInput name="to" defaultValue={range.to ?? ""} className={`mt-1 sm:w-40 ${input}`} />
         </label>
         <button className="col-span-2 rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-700 sm:col-span-1">Apply</button>
       </form>

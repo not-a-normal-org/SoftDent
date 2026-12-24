@@ -53,6 +53,26 @@ export const toDateInput = (d: Date | string | null | undefined) => {
   return `${y}-${m}-${day}`;
 };
 
+/** "2026-12-29" → "29/12/2026", as the date boxes show it. Anything else → "". */
+export const dayFirst = (iso: string | null | undefined): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+};
+
+/**
+ * A date as typed, day first → "yyyy-MM-dd", or null while it is not a real date.
+ * Takes "29/12/2026", "5-1-2026", "5.1.2026" and "29122026". The year needs four digits:
+ * "85" could be a birth year or a typing slip.
+ */
+export const parseDayFirst = (text: string): string | null => {
+  const t = text.trim();
+  const m = /^(\d{1,2})[/.\-\s]+(\d{1,2})[/.\-\s]+(\d{4})$/.exec(t) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(t);
+  if (!m || +m[3] < 1000) return null;
+  const iso = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !isNaN(+d) && d.toISOString().slice(0, 10) === iso ? iso : null;
+};
+
 /**
  * "yyyy-MM-dd" from an <input type="date"> → the instant that day starts in the clinic.
  *

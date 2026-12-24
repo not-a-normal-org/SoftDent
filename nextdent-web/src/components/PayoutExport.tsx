@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { DayRange, Granularity } from "@/lib/payout-period";
+import DateInput from "@/components/DateInput";
 
 /**
  * "Export" button and its dialog. A native <dialog> opened with showModal(), so the
@@ -67,10 +68,10 @@ export default function PayoutExport({ range, doctors, member = "all", by = "mon
             <legend className="text-xs font-medium text-slate-600 dark:text-slate-300">Dates paid</legend>
             <div className="mt-1 grid grid-cols-2 gap-2">
               <label className="text-xs text-slate-500 dark:text-slate-400">From
-                <input type="date" name="from" defaultValue={range.from ?? ""} className={field} />
+                <DateInput name="from" defaultValue={range.from ?? ""} className={field} />
               </label>
               <label className="text-xs text-slate-500 dark:text-slate-400">To
-                <input type="date" name="to" defaultValue={range.to ?? ""} className={field} />
+                <DateInput name="to" defaultValue={range.to ?? ""} className={field} />
               </label>
             </div>
             <p className="mt-1 text-xs text-slate-400">Leave both empty for all time.</p>

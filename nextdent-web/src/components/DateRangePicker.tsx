@@ -5,9 +5,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   RANGE_PRESETS, isIsoDate, matchPreset, presetRange, rangeQuery, shiftRange, type DateRange,
 } from "@/lib/date-range";
+import DateInput, { type DateInputHandle } from "@/components/DateInput";
 
 /*
- * The date-range picker: quick presets, two native date inputs, and ◀ ▶ to step the
+ * The date-range picker: quick presets, two date boxes, and ◀ ▶ to step the
  * range back or forward by its own length (by whole months for a month range).
  *
  * Two ways to use it:
@@ -38,9 +39,8 @@ const arrow =
 const dateInput =
   "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/30 sm:w-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
 
-// A native date input reports a value per typed segment, so committing on every change
-// would navigate mid-year ("0002-…"). Changes settle for this long first; picking from
-// the calendar, Enter and leaving the field commit at once.
+// A date can still be being corrected when it first becomes a valid one, so changes
+// settle for this long before the page moves; Enter and leaving the field commit at once.
 const SETTLE_MS = 500;
 
 export type DateRangeControlProps = {
@@ -67,7 +67,7 @@ export function DateRangeControl({ value, today, onChange, allowAll = false, pen
     setDraft({ from: value?.from ?? "", to: value?.to ?? "" });
   }
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const fromInput = useRef<HTMLInputElement>(null);
+  const fromInput = useRef<DateInputHandle>(null);
   // the last range handed to onChange, so a blur right after the settle timer fired
   // does not send the same range twice (two identical history entries)
   // (while `value` is still the one it was sent from — once the page moves, it no longer applies)
@@ -107,21 +107,14 @@ export function DateRangeControl({ value, today, onChange, allowAll = false, pen
     if (r) commit(r);
   };
 
-  const openCustom = () => {
-    const el = fromInput.current;
-    if (!el) return;
-    el.focus();
-    // Chrome and Safari can open the calendar straight away; elsewhere focus is enough
-    try { el.showPicker?.(); } catch { /* needs a user gesture in some browsers; focus stands */ }
-  };
+  const openCustom = () => fromInput.current?.open();
 
   const input = (end: "from" | "to", name: string) => (
-    <input
+    <DateInput
       ref={end === "from" ? fromInput : undefined}
-      type="date"
       aria-label={name}
       value={draft[end]}
-      onChange={(e) => edit(end, e.target.value)}
+      onChange={(v) => edit(end, v)}
       onBlur={() => flush(end)}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); flush(end); } }}
       className={dateInput}

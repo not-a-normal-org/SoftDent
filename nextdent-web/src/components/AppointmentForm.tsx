@@ -7,6 +7,7 @@ import { toDateInput, toTimeInput, clock12 } from "@/lib/format";
 import { STATUSES } from "@/lib/appointment-constants";
 import PatientPicker from "@/components/PatientPicker";
 import Combo from "@/components/Combo";
+import DateInput from "@/components/DateInput";
 
 type ApptLike = {
   id: number;
@@ -162,7 +163,7 @@ export default function AppointmentForm({
 
           <label className="block">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Date <span className="text-rose-500">*</span></span>
-            <input type="date" name="appointmentDate" required value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
+            <DateInput name="appointmentDate" required value={date} onChange={setDate} className={inputCls} />
             {closedDay && <span className="mt-1 block text-xs text-amber-600 dark:text-amber-400">⚠ The clinic is normally closed on {DAY_NAMES[dow]}.</span>}
           </label>
 

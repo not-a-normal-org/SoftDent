@@ -5,6 +5,7 @@ import { useState, useActionState } from "react";
 import { saveLine, type LineFormState } from "@/lib/actions/billing";
 import { toDateInput, taka } from "@/lib/format";
 import Combo from "@/components/Combo";
+import DateInput from "@/components/DateInput";
 
 type LineLike = {
   id: number; treatmentName: string | null; description: string | null; treatmentDate: Date | string | null;
@@ -58,7 +59,7 @@ export default function LineForm({
         </label>
         <label>
           <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Date</span>
-          <input type="date" name="treatmentDate" defaultValue={toDateInput(line?.treatmentDate) || toDateInput(new Date())} className={inputCls} />
+          <DateInput name="treatmentDate" defaultValue={toDateInput(line?.treatmentDate) || toDateInput(new Date())} className={inputCls} />
         </label>
         <label>
           <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Operating doctor</span>

@@ -10,6 +10,7 @@ import { CASE_STATUS_VALUES, DEFAULT_CASE_STATUS, canonicalCaseStatus, caseStatu
 import Combo from "@/components/Combo";
 import { afterDiscountClient } from "@/lib/billing-math";
 import { taka, fmtDate, toDateInput } from "@/lib/format";
+import DateInput from "@/components/DateInput";
 
 export type BillingPayment = {
   id: number;
@@ -196,7 +197,7 @@ function AddLine({ caseId, lifetimeDiscount, doctors, consultantId }: {
           <form ref={form} id={`line-${caseId}`} action={action}>
             <input type="hidden" name="caseId" value={caseId} />
           </form>
-          <input type="date" name="treatmentDate" defaultValue={toDateInput(new Date())} form={`line-${caseId}`} className={`${field} w-full`} />
+          <DateInput name="treatmentDate" defaultValue={toDateInput(new Date())} form={`line-${caseId}`} className={`${field} w-full min-w-30`} />
         </td>
         <td className="px-3 py-2">
           <input name="treatmentName" placeholder="Procedure" form={`line-${caseId}`} className={`${field} w-full`} />
@@ -423,8 +424,8 @@ function LineRow({ line, children, lastInPlannedCase = false, doctors, consultan
           <form id={`edit-${line.id}`} action={action}>
             <input type="hidden" name="discountPercent" value={discount || "0"} />
           </form>
-          <input type="date" name="treatmentDate" value={date} onChange={(e) => setDate(e.target.value)}
-            form={`edit-${line.id}`} className={`${field} w-full`} />
+          <DateInput name="treatmentDate" value={date} onChange={setDate}
+            form={`edit-${line.id}`} className={`${field} w-full min-w-30`} />
         </td>
         <td className="px-3 py-2">
           <input name="treatmentName" value={name} onChange={(e) => setName(e.target.value)}

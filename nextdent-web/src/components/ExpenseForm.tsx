@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { addExpense, type FinanceFormState } from "@/lib/actions/finance";
 import { toDateInput } from "@/lib/format";
 import Combo from "@/components/Combo";
+import DateInput from "@/components/DateInput";
 
 const initial: FinanceFormState = {};
 const inputCls =
@@ -16,7 +17,7 @@ export default function ExpenseForm({ categories }: { categories: string[] }) {
     <form action={action} className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Date</span>
-          <input type="date" name="date" defaultValue={toDateInput(new Date())} className={inputCls} /></label>
+          <DateInput name="date" defaultValue={toDateInput(new Date())} className={inputCls} /></label>
         <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Amount (৳)</span>
           <input type="number" name="amount" min="1" required className={inputCls} /></label>
       </div>

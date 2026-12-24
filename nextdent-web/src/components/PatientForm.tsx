@@ -7,6 +7,7 @@ import { toDateInput } from "@/lib/format";
 import { GENDERS, MARITAL, type PatientFormLists } from "@/lib/patient-constants";
 import Combo from "@/components/Combo";
 import { MedicalHistoryField, DrugHistoryField } from "@/components/HistoryFields";
+import DateInput from "@/components/DateInput";
 
 type PatientLike = {
   id: number;
@@ -88,7 +89,7 @@ export default function PatientForm({ patient, lists, suggestedId }: {
             placeholder="Select…" emptyLabel="—" aria-label="Gender" className={inputCls} />
         </Field>
         <Field label="Date of birth">
-          <input type="date" name="dob" defaultValue={toDateInput(p?.dob)} className={inputCls} />
+          <DateInput name="dob" defaultValue={toDateInput(p?.dob)} className={inputCls} />
         </Field>
         <Field label="Marital status">
           <Combo name="maritalStatus" options={MARITAL} defaultValue={p?.maritalStatus ?? ""}
@@ -126,7 +127,7 @@ export default function PatientForm({ patient, lists, suggestedId }: {
             placeholder="Unassigned" emptyLabel="Unassigned" aria-label="Consultant doctor" className={inputCls} />
         </Field>
         <Field label="Registered since">
-          <input type="date" name="since" defaultValue={toDateInput(p?.since)} className={inputCls} />
+          <DateInput name="since" defaultValue={toDateInput(p?.since)} className={inputCls} />
         </Field>
         <Field label="Lifetime discount (%)">
           <input type="number" step="0.1" min="0" max="100" name="lifetimeDiscount" defaultValue={p?.lifetimeDiscount ?? 0} className={inputCls} />

@@ -14,6 +14,7 @@ import { RX_ADVICE_SETS, RX_VOCAB, mergeVocab } from "@/lib/rx-vocab";
 import { RX_LANGS, DEFAULT_RX_LANG, asRxLang, type RxLang } from "@/lib/rx-language";
 import { TermPickerField, DrugHistoryField } from "@/components/HistoryFields";
 import { seedTerms } from "@/lib/history-terms";
+import DateInput from "@/components/DateInput";
 
 type Line = { drug: string; dose: string; meal: string; duration: string };
 /** The selected patient; the history comes with them so the editor can warn and prefill. */
@@ -297,7 +298,7 @@ export default function RxEditor({
             </label>
             <label className="block">
               <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Date</span>
-              <input type="date" name="rxDate" defaultValue={toDateInput(rx?.rxDate) || toDateInput(new Date())} className={`mt-1 ${inputCls}`} />
+              <DateInput name="rxDate" defaultValue={toDateInput(rx?.rxDate) || toDateInput(new Date())} className={`mt-1 ${inputCls}`} />
             </label>
             <div className="col-span-2">
               <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Print language</span>
@@ -425,7 +426,7 @@ export default function RxEditor({
           </div>
           <label className="block">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Follow-up date</span>
-            <input type="date" name="followUpDate" defaultValue={toDateInput(rx?.followUpDate)} className={`mt-1 ${inputCls}`} />
+            <DateInput name="followUpDate" defaultValue={toDateInput(rx?.followUpDate)} className={`mt-1 ${inputCls}`} />
           </label>
           <div className="block">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{FOLLOW_UP.label}</span>
