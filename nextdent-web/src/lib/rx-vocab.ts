@@ -531,6 +531,13 @@ export const RX_ADVICE_SETS: readonly { name: string; lines: readonly string[] }
   },
   {
     // steps in order, so numbered: the number prints in place of the bullet
+    name: "Deep Margin Elevation (DME)",
+    lines: [
+      "1. Avoid hot food and drinks for next 24 hours.",
+      "2. After 24 hours, rinse gently with warm salt water 4/5 times daily for next 3 weeks.",
+    ],
+  },
+  {
     name: "Oral Hygiene Instructions",
     lines: [
       "1. First use fluoridated dental floss to clean the area between teeth.",
