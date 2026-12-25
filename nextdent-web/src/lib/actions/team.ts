@@ -96,6 +96,8 @@ export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<St
           update: { username, role, activeStatus: loginActive, ...pwd },
           create: { personId, username, role, activeStatus: loginActive, ...pwd },
         });
+        // a password set here also ends any reset link already in someone's inbox
+        if (passwordHash) await tx.passwordReset.updateMany({ where: { user: { personId }, usedAt: null }, data: { usedAt: new Date() } });
       } else if (before?.user) {
         // the login is left alone, but never working for someone switched off
         await tx.user.update({ where: { personId }, data: { activeStatus: loginActive } });

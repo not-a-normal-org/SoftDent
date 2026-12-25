@@ -70,6 +70,20 @@ model User {
   auditLogs AuditLog[]
   sessions  Session[]
   calendar  CalendarConnection?
+  resets    PasswordReset[]
+}
+
+/// A "forgot password" link. Only the hash of its token is kept, as for sessions.
+model PasswordReset {
+  id        Int       @id @default(autoincrement())
+  tokenHash String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // Per-user Google Calendar connection (each staff member links their own Google account).

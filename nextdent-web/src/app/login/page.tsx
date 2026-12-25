@@ -1,22 +1,24 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import LoginForm from "@/components/LoginForm";
+import SignInCard from "@/components/SignInCard";
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ reset?: string }> }) {
   if (await getCurrentUser()) redirect("/patients");
+  const { reset } = await searchParams;
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-6 flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-teal-600 text-white">🦷</span>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">NextDent</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Practice Manager — sign in</p>
-          </div>
-        </div>
-        <LoginForm />
-      </div>
-    </div>
+    <SignInCard subtitle="Practice Manager — sign in">
+      {reset && (
+        <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+          Your password is changed. Sign in with the new one.
+        </p>
+      )}
+      <LoginForm />
+      <p className="mt-4 text-center text-sm">
+        <Link href="/forgot-password" className="text-teal-700 hover:underline dark:text-teal-400">Forgot password?</Link>
+      </p>
+    </SignInCard>
   );
 }

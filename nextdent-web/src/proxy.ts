@@ -8,7 +8,8 @@ const SESSION_COOKIE = "nd_session"; // keep in sync with lib/auth.ts (not impor
 // /api/health is public on purpose: it is the uptime probe DEPLOY.md points at, and a
 // gated probe redirects to /login and reports the app healthy when the DB is down.
 // It returns only {ok, db} — no patient data, no session, nothing to enumerate.
-const PUBLIC_PATHS = new Set(["/login", "/api/health"]);
+// The two password pages are for people who cannot sign in.
+const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password", "/api/health"]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
