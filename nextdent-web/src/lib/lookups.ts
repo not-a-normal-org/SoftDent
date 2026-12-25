@@ -10,24 +10,26 @@ export async function getPatientFormLists(): Promise<PatientFormLists> {
   const [occupations, relations, doctors, medicalTerms, addresses] = await Promise.all([
     prisma.occupation.findMany({ orderBy: { name: "asc" }, select: { name: true } }),
     prisma.relation.findMany({ orderBy: { name: "asc" }, select: { name: true } }),
-    prisma.doctor.findMany({ include: { person: true }, orderBy: { id: "asc" } }),
+    doctorList(),
     medicalHistoryTerms(),
     addressList(),
   ]);
   return {
     occupations: occupations.map((o) => o.name),
     relations: relations.map((r) => r.name),
-    doctors: doctors.map((d) => ({ id: d.id, name: d.person.fullName })),
+    doctors,
     medicalTerms,
     addresses,
   };
 }
 
-/** Every doctor, for the "operating doctor" pickers. Inactive ones stay, so an old
- *  line still shows who did it. */
+/**
+ * Every doctor, for the dropdowns. Those removed from the team come last and say so. They
+ * cannot be left out: an old record that names one would then show, and save, someone else.
+ */
 export async function doctorList(): Promise<{ id: number; name: string }[]> {
-  const ds = await prisma.doctor.findMany({ include: { person: true }, orderBy: { id: "asc" } });
-  return ds.map((d) => ({ id: d.id, name: d.person.fullName }));
+  const ds = await prisma.doctor.findMany({ include: { person: true }, orderBy: [{ person: { activeStatus: "desc" } }, { id: "asc" }] });
+  return ds.map((d) => ({ id: d.id, name: d.person.activeStatus ? d.person.fullName : `${d.person.fullName} (removed)` }));
 }
 
 /**

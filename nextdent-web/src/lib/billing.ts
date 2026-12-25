@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { doctorList } from "./lookups";
 import { afterDiscountClient } from "./billing-math";
 import { patientSearchSql } from "./patients";
 import { sqlInstant } from "./sql";
@@ -45,11 +46,11 @@ export function getCaseForInvoice(id: number) {
 export async function getBillingEditorData() {
   const [treatments, doctors] = await Promise.all([
     prisma.treatment.findMany({ orderBy: { name: "asc" } }),
-    prisma.doctor.findMany({ include: { person: true }, orderBy: { id: "asc" } }),
+    doctorList(),
   ]);
   return {
     treatments: treatments.map((t) => ({ name: t.name, price: t.defaultPrice })),
-    doctors: doctors.map((d) => ({ id: d.id, name: d.person.fullName })),
+    doctors,
   };
 }
 

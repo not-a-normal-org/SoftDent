@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole, hashPassword } from "@/lib/auth";
+import { staffHasWork } from "@/lib/team";
 import { rxCornerLines, rxCornerProblem, rxCornerText } from "@/lib/rx-print";
 import { OFFICE_ROLES, assignableRoles, canEditStaff, canRemoveStaff } from "@/lib/roles";
 import type { Prisma } from "@prisma/client";
@@ -134,21 +135,59 @@ export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<St
   redirect("/team");
 }
 
-export async function setStaffActive(personId: number, active: boolean): Promise<{ error?: string }> {
+/**
+ * Take someone off the team. With clinic records to their name they are switched off and
+ * moved to "Removed"; without any they are deleted. `expectDelete` is what the screen
+ * said would happen, so nobody is deleted after a question that promised otherwise.
+ */
+export async function removeStaff(personId: number, expectDelete: boolean): Promise<{ error?: string }> {
   const actor = await requireRole("OWNER");
   try {
     await prisma.$transaction(async (tx) => {
-      if (!active) await keepAnOwner(tx, personId);
-      await tx.person.update({ where: { id: personId }, data: { activeStatus: active } });
-      await tx.user.updateMany({ where: { personId }, data: { activeStatus: active } });
+      await keepAnOwner(tx, personId);
+      // locked, so that no record can start naming them between the check and the delete
+      await tx.$queryRaw`SELECT id FROM "Doctor" WHERE "personId" = ${personId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "User" WHERE "personId" = ${personId} FOR UPDATE`;
+      const del = !(await staffHasWork(tx, personId));
+      if (del !== expectDelete) throw new Refused("This person's records have just changed. Reload the page and try again.");
+
       // signed out for good, so an old session does not come back to life with the login
-      if (!active) await tx.session.deleteMany({ where: { user: { personId } } });
-      await tx.auditLog.create({ data: { actorId: actor.id, entity: "staff", entityId: String(personId), action: active ? "activate" : "deactivate" } });
+      await tx.session.deleteMany({ where: { user: { personId } } });
+      const person = await tx.person.findUniqueOrThrow({ where: { id: personId }, select: { fullName: true } });
+      if (del) {
+        await tx.calendarConnection.deleteMany({ where: { user: { personId } } });
+        await tx.user.deleteMany({ where: { personId } });
+        await tx.doctor.deleteMany({ where: { personId } });
+        await tx.person.delete({ where: { id: personId } });
+      } else {
+        await tx.person.update({ where: { id: personId }, data: { activeStatus: false } });
+        await tx.user.updateMany({ where: { personId }, data: { activeStatus: false } });
+      }
+      await tx.auditLog.create({
+        data: { actorId: actor.id, entity: "staff", entityId: String(personId), action: del ? "delete" : "remove", diff: { name: person.fullName } },
+      });
     });
   } catch (e) {
     if (e instanceof Refused) return { error: e.message };
-    console.error("setStaffActive failed", e);
-    return { error: "Could not save. Please try again." };
+    console.error("removeStaff failed", e);
+    return { error: "Could not remove them. Please try again." };
+  }
+  revalidatePath("/team");
+  return {};
+}
+
+/** Put a removed person back on the team, login included. */
+export async function restoreStaff(personId: number): Promise<{ error?: string }> {
+  const actor = await requireRole("OWNER");
+  try {
+    await prisma.$transaction([
+      prisma.person.update({ where: { id: personId }, data: { activeStatus: true } }),
+      prisma.user.updateMany({ where: { personId }, data: { activeStatus: true } }),
+      prisma.auditLog.create({ data: { actorId: actor.id, entity: "staff", entityId: String(personId), action: "restore" } }),
+    ]);
+  } catch (e) {
+    console.error("restoreStaff failed", e);
+    return { error: "Could not put them back. Please try again." };
   }
   revalidatePath("/team");
   return {};

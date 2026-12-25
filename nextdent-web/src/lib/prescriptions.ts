@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { doctorList } from "./lookups";
 import { medicalHistoryTerms } from "./clinical-vocab";
 import { rangeBounds, type DateRange } from "./date-range";
 
@@ -160,7 +161,7 @@ export function getPrescription(id: number) {
 /** Options + context for the Rx editor. */
 export async function getRxEditorData() {
   const [doctors, templates, settings, medicalTerms, dose, meal, duration] = await Promise.all([
-    prisma.doctor.findMany({ include: { person: true }, orderBy: { id: "asc" } }),
+    doctorList(),
     prisma.rxTemplate.findMany({ orderBy: { name: "asc" }, include: { drugs: { orderBy: { sortOrder: "asc" } } } }),
     prisma.clinicSetting.findFirst(),
     medicalHistoryTerms(),
@@ -169,7 +170,7 @@ export async function getRxEditorData() {
     drugLineOptions("duration"),
   ]);
   return {
-    doctors: doctors.map((d) => ({ id: d.id, name: d.person.fullName })),
+    doctors,
     templates,
     defaultRxType: settings?.defaultRxType ?? "Body",
     medicalTerms,

@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { doctorList } from "./lookups";
 import { CLOSED_STATUSES, STATUSES, type StatusKey } from "./appointment-constants";
 import { fromDateInput, toDateInput } from "./format";
 import { rangeBounds, type DateRange } from "./date-range";
@@ -249,13 +250,13 @@ function buildSlots(open: string, close: string, minutes: number): string[] {
 
 export async function getAppointmentEditorData() {
   const [doctors, units, settings] = await Promise.all([
-    prisma.doctor.findMany({ include: { person: true }, orderBy: { id: "asc" } }),
+    doctorList(),
     prisma.unit.findMany({ orderBy: { name: "asc" } }),
     prisma.clinicSetting.findFirst(),
   ]);
   const open = settings?.openTime ?? "15:00", close = settings?.closeTime ?? "19:00", slot = settings?.slotMinutes ?? 30;
   return {
-    doctors: doctors.map((d) => ({ id: d.id, name: d.person.fullName })),
+    doctors,
     units: units.map((u) => u.name),
     schedule: { workingDays: settings?.workingDays ?? [6, 0, 1, 2, 3], slotMinutes: slot, slots: buildSlots(open, close, slot) },
   };
