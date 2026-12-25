@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { recentPatients } from "@/lib/patients";
 import { fmtDate, age, initials } from "@/lib/format";
 import PatientSearch from "@/components/PatientSearch";
 
 export default async function PatientsPage() {
+  await requireUser();
   const [total, recent] = await Promise.all([prisma.patient.count(), recentPatients(24)]);
 
   return (

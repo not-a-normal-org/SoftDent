@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requireUser } from "@/lib/auth";
 import { getPatientProfile } from "@/lib/patients";
 import { RX_VIEW_FIELDS } from "@/lib/rx-fields";
 import { taka, fmtDate, age, initials } from "@/lib/format";
@@ -13,6 +14,7 @@ import { doctorList, procedureList } from "@/lib/lookups";
 import { canonicalCaseStatus } from "@/lib/case-constants";
 
 export default async function PatientProfilePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
   const { id } = await params;
   const pid = Number.parseInt(id, 10);
   if (Number.isNaN(pid)) notFound();
