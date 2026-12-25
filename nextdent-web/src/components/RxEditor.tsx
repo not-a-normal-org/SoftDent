@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, useActionState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useActionState } from "react";
 import { saveRx, type RxFormState } from "@/lib/actions/prescriptions";
 import { toDateInput } from "@/lib/format";
 import DrugPicker, { type Drug } from "@/components/DrugPicker";
@@ -12,6 +12,7 @@ import { composeDrug } from "@/lib/drug-format";
 import { RX_FIELDS, type RxField, type RxFieldKey } from "@/lib/rx-fields";
 import { FOLLOW_UP_AFTER, RX_ADVICE_SETS, RX_VOCAB, mergeVocab } from "@/lib/rx-vocab";
 import { RX_LANGS, DEFAULT_RX_LANG, asRxLang, type RxLang } from "@/lib/rx-language";
+import { dosingIn, dosingOptions, hasBangla, isOtherLang } from "@/lib/rx-dosing";
 import { TermPickerField, DrugHistoryField } from "@/components/HistoryFields";
 import { seedTerms, splitFollowUp } from "@/lib/history-terms";
 import DateInput from "@/components/DateInput";
@@ -63,6 +64,15 @@ const MEAL_PRESETS = ["খাবার পর", "খাবার আগে", "�
 const DURATION_PRESETS = ["০৩ দিন", "০৫ দিন", "০৭ দিন", "১৫ দিন", "চলবে"];
 type DrugLineOptions = Record<"dose" | "meal" | "duration", ComboOption[]>;
 
+const DOSING = ["dose", "meal", "duration"] as const;
+
+// The language last chosen in this browser. Read through useSyncExternalStore, so that the
+// server's page and the first render agree and the button never shows the wrong one.
+const noSubscription = () => () => {};
+const storedLang = (): RxLang => {
+  try { return asRxLang(window.localStorage.getItem("rxLang")); } catch { return DEFAULT_RX_LANG; }
+};
+
 const initial: RxFormState = {};
 const inputCls =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500";
@@ -79,22 +89,43 @@ export default function RxEditor({
   /** dose / meal / duration dropdowns, from the clinic's lists and past prescriptions */
   drugOptions?: DrugLineOptions;
 }) {
-  const doseOptions = drugOptions?.dose.length ? drugOptions.dose : DOSE_PRESETS;
-  const mealOptions = drugOptions?.meal.length ? drugOptions.meal : MEAL_PRESETS;
-  const durationOptions = drugOptions?.duration.length ? drugOptions.duration : DURATION_PRESETS;
   const [state, action, pending] = useActionState(saveRx, initial);
   const editing = !!rx;
 
-  // Which language the printed prescription's labels are set in. Remembered per
-  // browser, because a clinic that prints in Bangla prints in Bangla all day and
-  // should not have to choose it on every prescription.
-  const [lang, setLang] = useState<RxLang>(() => {
-    if (rx) return asRxLang(rx.language);
-    if (typeof window === "undefined") return DEFAULT_RX_LANG;
-    try { return asRxLang(window.localStorage.getItem("rxLang")); } catch { return DEFAULT_RX_LANG; }
+  // The language of the doses and the advice; the rest of the sheet is always in English
+  // (clinic's choice, Dec 2026). Remembered per browser, because a clinic that prints in
+  // Bangla prints in Bangla all day and should not have to choose it on every
+  // prescription. One being edited shows the language its doses are written in: those
+  // from before the button did this are in Bangla whatever they were saved as.
+  const lastLang = useSyncExternalStore(noSubscription, storedLang, () => DEFAULT_RX_LANG);
+  const [picked, setPicked] = useState<RxLang | null>(() => {
+    if (!rx) return null;
+    return rx.drugs.some((d) => DOSING.some((k) => hasBangla(d[k]))) ? "bn" : asRxLang(rx.language);
   });
+  const lang = picked ?? lastLang;
+  // counted, so that pressing the language already chosen still converts what was added since
+  const [langPresses, setLangPresses] = useState(0);
+
+  const clinicOptions = useMemo(() => ({
+    dose: drugOptions?.dose.length ? drugOptions.dose : DOSE_PRESETS,
+    meal: drugOptions?.meal.length ? drugOptions.meal : MEAL_PRESETS,
+    duration: drugOptions?.duration.length ? drugOptions.duration : DURATION_PRESETS,
+  }), [drugOptions]);
+  const lineOptions = useMemo(() => ({
+    dose: dosingOptions(clinicOptions.dose, lang),
+    meal: dosingOptions(clinicOptions.meal, lang),
+    duration: dosingOptions(clinicOptions.duration, lang),
+  }), [clinicOptions, lang]);
+  /** A medicine line with its dose, meal and duration in the given language; never the drug. */
+  const lineIn = (l: Line, to: RxLang): Line => {
+    const out = { ...l };
+    for (const k of DOSING) out[k] = dosingIn(l[k], to, clinicOptions[k].map((o) => (typeof o === "string" ? o : o.value)));
+    return out;
+  };
   function pickLang(v: RxLang) {
-    setLang(v);
+    setPicked(v);
+    setLangPresses((n) => n + 1);
+    setLines((ls) => ls.map((l) => lineIn(l, v)));
     try { window.localStorage.setItem("rxLang", v); } catch { /* private window */ }
   }
 
@@ -213,7 +244,7 @@ export default function RxEditor({
       advise: t.advise ?? f.advise,
     });
     if (t.drugs.length)
-      setLines((ls) => [...ls, ...t.drugs.map((d) => ({ drug: d.drug ?? "", dose: d.dose ?? "", meal: d.meal ?? "", duration: d.duration ?? "" }))]);
+      setLines((ls) => [...ls, ...t.drugs.map((d) => lineIn({ drug: d.drug ?? "", dose: d.dose ?? "", meal: d.meal ?? "", duration: d.duration ?? "" }, lang))]);
   }
 
   const historyAlert = [
@@ -245,6 +276,7 @@ export default function RxEditor({
         rowLabel={c.label}
         sets={c.key === "advise" ? RX_ADVICE_SETS : undefined}
         setsLang={lang}
+        setsLangPresses={langPresses}
       />
     );
   }
@@ -323,7 +355,7 @@ export default function RxEditor({
                 ))}
               </div>
               <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                Sets the printed labels only — what you type is printed as you write it.
+                Sets the doses and the advice. Headings, clinical notes and medicine names stay as they are.
               </p>
             </div>
           </div>
@@ -393,17 +425,22 @@ export default function RxEditor({
                   <div className="grid flex-1 gap-2 sm:grid-cols-12">
                     <input value={l.drug} onChange={(e) => updateLine(i, { drug: e.target.value })} placeholder="Drug" className={`sm:col-span-5 ${inputCls}`} />
                     <div className="sm:col-span-3">
-                      <Combo options={doseOptions} value={l.dose} onChange={(v) => updateLine(i, { dose: v })}
-                        allowCustom placeholder="Dose ১+০+১" aria-label="Dose" className={inputCls} />
+                      <Combo options={lineOptions.dose} value={l.dose} onChange={(v) => updateLine(i, { dose: v })}
+                        allowCustom placeholder={lang === "bn" ? "Dose ১+০+১" : "Dose 1+0+1"} aria-label="Dose" className={inputCls} />
                     </div>
                     <div className="sm:col-span-2">
-                      <Combo options={mealOptions} value={l.meal} onChange={(v) => updateLine(i, { meal: v })}
+                      <Combo options={lineOptions.meal} value={l.meal} onChange={(v) => updateLine(i, { meal: v })}
                         allowCustom placeholder="Meal" aria-label="Meal" className={inputCls} />
                     </div>
                     <div className="sm:col-span-2">
-                      <Combo options={durationOptions} value={l.duration} onChange={(v) => updateLine(i, { duration: v })}
+                      <Combo options={lineOptions.duration} value={l.duration} onChange={(v) => updateLine(i, { duration: v })}
                         allowCustom placeholder="Duration" aria-label="Duration" className={inputCls} />
                     </div>
+                    {DOSING.some((k) => isOtherLang(l[k], lang)) && (
+                      <p className="text-xs text-amber-700 sm:col-span-12 dark:text-amber-400">
+                        {lang === "bn" ? "Part of this line has no Bangla version" : "Part of this line has no English version"}. It prints as written.
+                      </p>
+                    )}
                   </div>
                   <div className="mt-1 flex shrink-0 flex-col text-slate-400">
                     <button type="button" onClick={() => move(i, -1)} className="px-1 hover:text-slate-700 dark:hover:text-slate-200" aria-label="Move up">▲</button>

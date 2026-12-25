@@ -9,7 +9,7 @@ import { formatRxText } from "@/lib/rx-safety";
 import { softDeleteRx } from "@/lib/actions/prescriptions";
 import { fmtDate, age } from "@/lib/format";
 import RxPrintMode from "@/components/RxPrintMode";
-import { RX_LABELS, asRxLang, type RxNoteKey } from "@/lib/rx-language";
+import { RX_LABELS, type RxNoteKey } from "@/lib/rx-language";
 import { RX_FIELDS } from "@/lib/rx-fields";
 import { followUpLine, parseTerms } from "@/lib/history-terms";
 import { RX_BULLET, rxAdviceLines, rxCornerFromDetails, rxCornerLines, rxCornerStyle, rxNameSize, rxPageMargin } from "@/lib/rx-print";
@@ -66,7 +66,7 @@ export default async function PrescriptionViewPage({
   // the patient's own record, so the history is on every copy, not only on the ones
   // where the doctor filled it in. They print in black like the rest; the red is for
   // the screen.
-  const L = RX_LABELS[asRxLang(rx.language)];
+  const L = RX_LABELS;
   const notes = RX_FIELDS
     .filter((f): f is typeof f & { key: RxNoteKey } => f.key !== "advise" && f.key !== "followUpReason")
     .map((f) => {
@@ -201,7 +201,7 @@ export default async function PrescriptionViewPage({
                         <span className="rx-drug-num tabular-nums">{i + 1}.</span>
                         <div className="min-w-0">
                           <div className="rx-drug-name">{keepUnits(formatRxText(d.drug))}</div>
-                          {/* dosing is written in Bangla — needs the Bengali face */}
+                          {/* dosing may be written in Bangla — needs the Bengali face */}
                           <div className="rx-dosing bn">
                             {keepUnits([d.dose, d.meal, d.duration].filter(Boolean).join("\u00A0— "))}
                           </div>

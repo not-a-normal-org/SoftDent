@@ -192,7 +192,7 @@ const bareLine = (t: string) => cleanTerm(t).replace(/^[◾◼■▪●]\uFE0F?\
  * named terms, not prose — and they all have to post the same "• A • B" string.
  */
 export function TermPickerField({
-  name, defaultValue, options, placeholder = "Add…", ariaLabel = "Add a term", rowLabel, sets, setsLang = "en",
+  name, defaultValue, options, placeholder = "Add…", ariaLabel = "Add a term", rowLabel, sets, setsLang = "en", setsLangPresses = 0,
 }: {
   name: string;
   defaultValue?: string | null;
@@ -207,6 +207,8 @@ export function TermPickerField({
   sets?: readonly RxAdviceSet[];
   /** the language they start in, until something is written: then it is that one */
   setsLang?: RxLang;
+  /** goes up each time the form's own language button is pressed: the lines then follow it */
+  setsLangPresses?: number;
 }) {
   // what the record held when the form opened: posted back as-is until it is edited
   const [original] = useState(defaultValue ?? "");
@@ -253,6 +255,12 @@ export function TermPickerField({
     const other = new Map((sets ?? []).flatMap((s) => s.lines.map((l) => [bareLine(l[from]), l[to]] as const)));
     setRows((rs) => rs.map((r) => ({ ...r, text: other.get(bareLine(r.text)) ?? r.text })));
   };
+
+  const [seenPresses, setSeenPresses] = useState(setsLangPresses);
+  if (sets && setsLangPresses !== seenPresses) {
+    setSeenPresses(setsLangPresses);
+    switchLang(setsLang);
+  }
 
   const remove = (id: number, byKeyboard: boolean) => {
     const i = rows.findIndex((r) => r.id === id);
