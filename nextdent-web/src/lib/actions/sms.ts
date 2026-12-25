@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole, requireUser } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { sendSms, renderTemplate, getSmsTemplate, normalisePhone, countSegments, smsValuesForPatient } from "@/lib/sms";
 
 export type SmsState = { error?: string; sent?: string; savedAt?: number };
@@ -14,7 +15,7 @@ const s = (fd: FormData, k: string) => {
 
 /** Edit a template body. Owner only — these go out to patients under the clinic's name. */
 export async function saveSmsTemplate(_prev: SmsState, fd: FormData): Promise<SmsState> {
-  const user = await requireRole("OWNER");
+  const user = await requireRole(...OFFICE_ROLES);
   const id = Number(fd.get("id"));
   const body = s(fd, "body");
   if (!Number.isInteger(id)) return { error: "Missing template." };
@@ -93,7 +94,7 @@ export type SmsTestState = {
  * (1007 empty balance, 1012 English on a masked sender, 1032 IP not allowlisted).
  */
 export async function sendTestSms(_prev: SmsTestState, fd: FormData): Promise<SmsTestState> {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const to = s(fd, "to");
   const body = s(fd, "body");
   if (!to) return { error: "Enter a mobile number." };

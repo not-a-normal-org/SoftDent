@@ -4,15 +4,16 @@ import Link from "next/link";
 import { useRef, useState, useActionState } from "react";
 import { saveStaff, type StaffFormState } from "@/lib/actions/team";
 import Combo from "@/components/Combo";
+import { ROLE_LABEL } from "@/lib/roles";
+import type { Role } from "@prisma/client";
 import { RX_CORNER_MAX_LINES, rxCornerFromDetails, rxCornerLines, rxCornerProblem, rxCornerStyle, rxCornerText, type RxCornerLine } from "@/lib/rx-print";
 
 type Staff = {
   id: number; fullName: string; nickName: string | null; primaryPhone: string | null; email: string | null; activeStatus: boolean;
-  user: { username: string; role: string; activeStatus: boolean } | null;
+  user: { username: string; role: Role; activeStatus: boolean } | null;
   doctor: { degree: string | null; designation1: string | null; designation2: string | null; rxHeader: string | null; regNo: string | null; consultantSharePct: number; operatorSharePct: number; deductLabBeforeSplit: boolean } | null;
 };
 
-const ROLES = ["OWNER", "DOCTOR", "RECEPTIONIST", "ASSISTANT"];
 const initial: StaffFormState = {};
 const inputCls =
   "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
@@ -23,7 +24,15 @@ const readOnlyCls = inputCls.replace("bg-white", "bg-slate-100").replace("dark:b
 const cornerRows = (lines: RxCornerLine[]): RxCornerLine[] =>
   Array.from({ length: Math.max(RX_CORNER_MAX_LINES, lines.length) }, (_, i) => lines[i] ?? { text: "", bold: false });
 
-export default function TeamForm({ staff, regLabel }: { staff?: Staff; regLabel?: string | null }) {
+export default function TeamForm({ staff, regLabel, roles, canSetActive, lastOwner = false }: {
+  staff?: Staff; regLabel?: string | null;
+  /** the roles this user may give */
+  roles: readonly Role[];
+  /** may switch the person on or off */
+  canSetActive: boolean;
+  /** the only working owner login: stays active, and an owner */
+  lastOwner?: boolean;
+}) {
   const [state, action, pending] = useActionState(saveStaff, initial);
   const [consultantPct, setConsultantPct] = useState(String(staff?.doctor?.consultantSharePct ?? 20));
   const [operatorPct, setOperatorPct] = useState(String(staff?.doctor?.operatorSharePct ?? 40));
@@ -70,9 +79,16 @@ export default function TeamForm({ staff, regLabel }: { staff?: Staff; regLabel?
             <input name="primaryPhone" defaultValue={staff?.primaryPhone ?? ""} className={inputCls} /></label>
           <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Email</span>
             <input type="email" name="email" defaultValue={staff?.email ?? ""} className={inputCls} /></label>
-          <label className="flex items-center gap-2 pt-6 text-sm text-slate-700 dark:text-slate-300">
-            <input type="checkbox" name="activeStatus" defaultChecked={staff ? staff.activeStatus : true} /> Active
-          </label>
+          {lastOwner ? (
+            <p className="pt-6 text-sm text-slate-500 dark:text-slate-400">
+              <input type="hidden" name="activeStatus" value="1" />
+              The last active owner always stays active, and an owner.
+            </p>
+          ) : canSetActive && (
+            <label className="flex items-center gap-2 pt-6 text-sm text-slate-700 dark:text-slate-300">
+              <input type="checkbox" name="activeStatus" defaultChecked={staff ? staff.activeStatus : true} /> Active
+            </label>
+          )}
         </div>
       </section>
 
@@ -85,7 +101,7 @@ export default function TeamForm({ staff, regLabel }: { staff?: Staff; regLabel?
             <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Username</span>
               <input name="username" defaultValue={staff?.user?.username ?? ""} className={inputCls} /></label>
             <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">Role</span>
-              <Combo name="role" options={[...ROLES]} defaultValue={staff?.user?.role ?? "RECEPTIONIST"}
+              <Combo name="role" options={(lastOwner ? roles.filter((r) => r === "OWNER") : roles).map((r) => ({ value: r, label: ROLE_LABEL[r] }))} defaultValue={staff?.user?.role ?? "RECEPTIONIST"}
                 aria-label="Role" className={inputCls} /></label>
             <label className="block"><span className="text-sm font-medium text-slate-700 dark:text-slate-300">{editing ? "New password" : "Password"}</span>
               <input type="password" name="password" autoComplete="new-password" placeholder={editing ? "leave blank to keep" : ""} className={inputCls} /></label>

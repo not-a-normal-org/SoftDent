@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { getTreatments } from "@/lib/settings";
 import { deleteTreatment } from "@/lib/actions/settings";
 import { taka } from "@/lib/format";
 import TreatmentForm from "@/components/TreatmentForm";
 
 export default async function TreatmentsPage() {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const treatments = await getTreatments();
 
   return (

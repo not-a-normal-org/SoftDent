@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 
 const CARDS = [
   { href: "/settings/treatments", icon: "🦷", title: "Treatment catalog", desc: "Procedures & default prices used across billing" },
@@ -13,7 +14,7 @@ const CARDS = [
 ];
 
 export default async function SettingsPage() {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Settings</h1>

@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { requireRole } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { requirePayoutViewer } from "@/lib/payout-access";
+import { canSeeTeam } from "@/lib/roles";
 import { getPayoutSummary, getPayoutDataIssues, listPayoutDoctors, CHAMBER_NAME } from "@/lib/payouts";
 import { normalizeRange, rangeLabel, rangeParams, withQuery } from "@/lib/payout-period";
 import { taka } from "@/lib/format";
@@ -14,9 +16,11 @@ const pctOf = (part: number, whole: number) => (whole > 0 ? `${Math.round((part 
 // Who got what for a range of payment dates. Every member row, the chamber included,
 // opens that member's year → month → day → payment breakdown for the same range.
 export default async function PayoutsPage({ searchParams }: { searchParams: Promise<Params> }) {
-  await requireRole("OWNER");
+  const viewer = await requirePayoutViewer();
   const sp = await searchParams;
   const range = normalizeRange(sp.from, sp.to);
+  // a doctor has only their own page
+  if (!viewer.all) redirect(withQuery(`/team/payouts/${viewer.doctorId}`, rangeParams(range)));
   const [{ doctors, totals }, issues, allDoctors] = await Promise.all([
     getPayoutSummary(range),
     getPayoutDataIssues(),
@@ -35,7 +39,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-5">
-      <Link href="/team" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400">← Team</Link>
+      {canSeeTeam(viewer.role) && <Link href="/team" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400">← Team</Link>}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth";
+import { notFound, redirect } from "next/navigation";
+import { requirePayoutViewer } from "@/lib/payout-access";
+import { canEditStaff } from "@/lib/roles";
+import { getStaff } from "@/lib/team";
 import {
   type PayoutBucket, type PayoutMemberInfo, type PayoutPaymentRow, type PaymentSort, type SortDir,
   PAYMENT_SORTS, getPayoutBreakdown, getPayoutMember, getPayoutMemberTotals, listPayoutDoctors,
@@ -38,10 +40,13 @@ function defaultView(r: DayRange): View {
 export default async function MemberPayoutPage({ params, searchParams }: {
   params: Promise<{ member: string }>; searchParams: Promise<Params>;
 }) {
-  await requireRole("OWNER");
+  const viewer = await requirePayoutViewer();
   const [{ member: slug }, sp] = await Promise.all([params, searchParams]);
   const member = parseMember(slug);
   if (member === null) notFound();
+  // a doctor sees their own page and no other, and on it only their own part of a payment
+  if (!viewer.all && member !== viewer.doctorId) redirect(`/team/payouts/${viewer.doctorId}`);
+  const ownOnly = !viewer.all;
   const info = await getPayoutMember(member);
   if (!info) notFound();
 
@@ -51,7 +56,12 @@ export default async function MemberPayoutPage({ params, searchParams }: {
   const sort = pick(sp.sort, PAYMENT_SORTS, "date");
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
 
-  const [totals, doctors] = await Promise.all([getPayoutMemberTotals(range, member), listPayoutDoctors()]);
+  const [totals, doctors, staff] = await Promise.all([
+    getPayoutMemberTotals(range, member),
+    ownOnly ? [] : listPayoutDoctors(),
+    info.kind === "doctor" ? getStaff(info.personId) : null,
+  ]);
+  const editable = staff !== null && canEditStaff(viewer.role, staff);
   const breakdown = view === "payment" ? null : await getPayoutBreakdown(range, member, view, { dir, page });
   const payments = view === "payment" ? await listPayoutPayments(range, member, { sort, dir, page }) : null;
 
@@ -76,14 +86,14 @@ export default async function MemberPayoutPage({ params, searchParams }: {
 
   return (
     <div className="space-y-5">
-      <Crumbs info={info} range={range} slug={slug} />
+      <Crumbs info={info} range={range} slug={slug} ownOnly={ownOnly} />
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{info.name}</h1>
-          <MemberLine info={info} />
+          <MemberLine info={info} editable={editable} />
         </div>
-        <PayoutExport range={range} doctors={doctors} member={info.kind === "doctor" ? String(info.id) : "all"} by={view === "year" ? "year" : view === "month" ? "month" : "day"} />
+        {!ownOnly && <PayoutExport range={range} doctors={doctors} member={info.kind === "doctor" ? String(info.id) : "all"} by={view === "year" ? "year" : view === "month" ? "month" : "day"} />}
       </div>
 
       <PayoutRange
@@ -142,6 +152,7 @@ export default async function MemberPayoutPage({ params, searchParams }: {
             rows={payments.rows}
             totals={payments.totals}
             today={today}
+            ownOnly={ownOnly}
             sort={sort}
             dir={dir}
             sortHref={(col) => href({ sort: col, dir: sort === col ? (dir === "asc" ? "desc" : "asc") : col === "patient" ? "asc" : "desc", page: 1 })}
@@ -150,11 +161,13 @@ export default async function MemberPayoutPage({ params, searchParams }: {
         )}
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href={withQuery("/team/payouts", rangeParams(range))} className="text-sm text-teal-700 hover:underline dark:text-teal-400">
-          Everyone for {label} →
-        </Link>
-      </div>
+      {!ownOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href={withQuery("/team/payouts", rangeParams(range))} className="text-sm text-teal-700 hover:underline dark:text-teal-400">
+            Everyone for {label} →
+          </Link>
+        </div>
+      )}
       {/* the chamber keeps the remainder, so its figures move with the contracts too */}
       <ContractCaveat />
     </div>
@@ -163,11 +176,11 @@ export default async function MemberPayoutPage({ params, searchParams }: {
 
 // ── header pieces ──
 
-function Crumbs({ info, range, slug }: { info: PayoutMemberInfo; range: DayRange; slug: string }) {
+function Crumbs({ info, range, slug, ownOnly }: { info: PayoutMemberInfo; range: DayRange; slug: string; ownOnly: boolean }) {
   const kind = rangeKind(range);
   const m = (r: DayRange, by?: View) => withQuery(`/team/payouts/${slug}`, { ...rangeParams(r), by: by && by !== defaultView(r) ? by : null });
   const trail: { label: string; href: string }[] = [
-    { label: "Payouts", href: withQuery("/team/payouts", rangeParams(range)) },
+    ...(ownOnly ? [] : [{ label: "Payouts", href: withQuery("/team/payouts", rangeParams(range)) }]),
     { label: info.name, href: m({ from: null, to: null }) },
   ];
   if (range.from && kind !== "all" && kind !== "custom") {
@@ -194,7 +207,7 @@ function Crumbs({ info, range, slug }: { info: PayoutMemberInfo; range: DayRange
   );
 }
 
-function MemberLine({ info }: { info: PayoutMemberInfo }) {
+function MemberLine({ info, editable }: { info: PayoutMemberInfo; editable: boolean }) {
   const cls = "mt-1 text-sm text-slate-500 dark:text-slate-400";
   if (info.kind === "chamber") return <p className={cls}>What the clinic keeps from each payment once the consultant&apos;s and operator&apos;s shares are taken out.</p>;
   if (info.kind === "all") return <p className={cls}>Every payment, and how it was split between the doctors and the chamber.</p>;
@@ -203,7 +216,7 @@ function MemberLine({ info }: { info: PayoutMemberInfo }) {
       Consultant <span className="font-medium text-slate-700 dark:text-slate-200">{info.consultantSharePct}%</span>
       {" · "}Operator <span className="font-medium text-slate-700 dark:text-slate-200">{info.operatorSharePct}%</span>
       {" · "}today&apos;s contract
-      {" · "}<Link href={`/team/${info.personId}/edit`} className="text-teal-700 hover:underline dark:text-teal-400">Edit</Link>
+      {editable && <>{" · "}<Link href={`/team/${info.personId}/edit`} className="text-teal-700 hover:underline dark:text-teal-400">Edit</Link></>}
     </p>
   );
 }
@@ -385,9 +398,9 @@ function Breakdown({ info, by, rows, totals, label, dir, drill, paymentsOf, year
 
 // ── the payments themselves ──
 
-function Payments({ info, rows, totals, today, sort, dir, sortHref, pager }: {
+function Payments({ info, rows, totals, today, ownOnly, sort, dir, sortHref, pager }: {
   info: PayoutMemberInfo; rows: PayoutPaymentRow[]; totals: { count: number; amount: number; share: number };
-  today: string; sort: PaymentSort; dir: SortDir; sortHref: (col: PaymentSort) => string;
+  today: string; ownOnly: boolean; sort: PaymentSort; dir: SortDir; sortHref: (col: PaymentSort) => string;
   pager: { page: number; pages: number; href: (n: number) => string } | null;
 }) {
   if (rows.length === 0) {
@@ -408,7 +421,7 @@ function Payments({ info, rows, totals, today, sort, dir, sortHref, pager }: {
     parts.push({ key: "chamber", role: "Chamber", who: "", pct: rest(p), amt: p.chamber });
     return (
       <ul className="max-w-md space-y-0.5 text-xs">
-        {parts.map((x) => (
+        {parts.filter((x) => !ownOnly || mine(x.key, p)).map((x) => (
           <li key={x.key} className={`flex items-baseline justify-between gap-3 ${mine(x.key, p) ? "font-semibold text-teal-700 dark:text-teal-300" : "text-slate-500 dark:text-slate-400"}`}>
             <span className="min-w-0">{x.role}{x.who && <> · {x.who}</>} · {x.pct}%</span>
             <Money n={x.amt} className="shrink-0" />
@@ -422,14 +435,14 @@ function Payments({ info, rows, totals, today, sort, dir, sortHref, pager }: {
     <>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <caption className="sr-only">Payments for {info.name}, each with its split between consultant, operator and chamber.</caption>
+          <caption className="sr-only">Payments for {info.name}, {ownOnly ? "each with your part of it" : "each with its split between consultant, operator and chamber"}.</caption>
           <thead>
             <tr className="text-left text-xs text-slate-400 dark:text-slate-500">
               <SortTh label="Date paid" col="date" sort={sort} dir={dir} href={sortHref("date")} className={`${th} hidden sm:table-cell`} />
               <SortTh label="Patient & procedure" col="patient" sort={sort} dir={dir} href={sortHref("patient")} className={th} />
               <SortTh label="Paid" col="amount" sort={sort} dir={dir} href={sortHref("amount")} className={`${th} text-right ${showShare ? "hidden sm:table-cell" : ""}`} right />
-              <th scope="col" className={`${th} hidden md:table-cell`}>How it was split (today&apos;s %)</th>
-              {showShare && <SortTh label={info.kind === "chamber" ? "Chamber" : "Their share"} col="share" sort={sort} dir={dir} href={sortHref("share")} className={`${th} text-right`} right />}
+              <th scope="col" className={`${th} hidden md:table-cell`}>{ownOnly ? "Your part" : "How it was split"} (today&apos;s %)</th>
+              {showShare && <SortTh label={info.kind === "chamber" ? "Chamber" : ownOnly ? "Your share" : "Their share"} col="share" sort={sort} dir={dir} href={sortHref("share")} className={`${th} text-right`} right />}
             </tr>
           </thead>
           <tbody>
@@ -452,7 +465,7 @@ function Payments({ info, rows, totals, today, sort, dir, sortHref, pager }: {
                     </span>
                   )}
                   <div className="mt-1.5 md:hidden">
-                    {showShare && <span className="block text-xs text-slate-600 dark:text-slate-300">Paid <Money n={p.amount} className="font-medium" />, split:</span>}
+                    {showShare && <span className="block text-xs text-slate-600 dark:text-slate-300">Paid <Money n={p.amount} className="font-medium" />, {ownOnly ? "your part" : "split"}:</span>}
                     <Split p={p} />
                   </div>
                 </td>

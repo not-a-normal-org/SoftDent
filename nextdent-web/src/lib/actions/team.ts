@@ -5,18 +5,34 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole, hashPassword } from "@/lib/auth";
 import { rxCornerLines, rxCornerProblem, rxCornerText } from "@/lib/rx-print";
-import type { Role } from "@prisma/client";
+import { OFFICE_ROLES, assignableRoles, canEditStaff, canRemoveStaff } from "@/lib/roles";
+import type { Prisma } from "@prisma/client";
 
 export type StaffFormState = { error?: string };
 
-const ROLES: Role[] = ["OWNER", "DOCTOR", "RECEPTIONIST", "ASSISTANT"];
 const s = (fd: FormData, k: string) => { const v = String(fd.get(k) ?? "").trim(); return v === "" ? null : v; };
 const i = (fd: FormData, k: string) => { const v = s(fd, k); const n = v ? parseInt(v, 10) : NaN; return Number.isFinite(n) ? n : null; };
 const f = (fd: FormData, k: string, dflt: number) => { const v = s(fd, k); const n = v ? parseFloat(v) : NaN; return Number.isFinite(n) ? n : dflt; };
 const b = (fd: FormData, k: string) => fd.get(k) === "on" || fd.get(k) === "1";
 
+/** A refusal the person should read, thrown inside a transaction so nothing is half saved. */
+class Refused extends Error {}
+
+/**
+ * Refuses if this person is the clinic's last working owner login: without one, nobody
+ * could let anyone back in. The owner rows are locked first, so two owners deactivating
+ * each other at the same moment cannot both succeed.
+ */
+async function keepAnOwner(tx: Prisma.TransactionClient, personId: number) {
+  const owners = await tx.$queryRaw<{ personId: number; activeStatus: boolean }[]>`
+    SELECT "personId", "activeStatus" FROM "User" WHERE role = 'OWNER' ORDER BY id FOR UPDATE`;
+  const active = owners.filter((o) => o.activeStatus);
+  if (active.length === 1 && active[0].personId === personId)
+    throw new Refused("This is the last active owner. Make someone else an owner first, or nobody could manage the clinic's logins.");
+}
+
 export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<StaffFormState> {
-  const actor = await requireRole("OWNER");
+  const actor = await requireRole(...OFFICE_ROLES);
 
   const id = i(fd, "id");
   const fullName = s(fd, "fullName");
@@ -27,13 +43,13 @@ export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<St
     nickName: s(fd, "nickName"),
     primaryPhone: s(fd, "primaryPhone"),
     email: s(fd, "email"),
-    activeStatus: b(fd, "activeStatus"),
   };
 
   const username = s(fd, "username");
   const password = s(fd, "password");
   const roleRaw = s(fd, "role");
-  const role: Role = (ROLES as string[]).includes(roleRaw ?? "") ? (roleRaw as Role) : "RECEPTIONIST";
+  const role = assignableRoles(actor.role).find((r) => r === roleRaw);
+  if (username && !role) return { error: roleRaw ? "You can't give someone that role." : "Choose a role." };
   const isDoctor = b(fd, "isDoctor");
 
   const rxCorner = rxCornerLines(s(fd, "rxHeader"));
@@ -48,44 +64,68 @@ export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<St
     if (cons + op > 100) return { error: `Consultant and operator shares add up to ${cons + op}%, leaving the chamber nothing. Keep them at 100% or less.` };
   }
 
+  const passwordHash = username && password ? await hashPassword(password) : null;
+
   try {
-    // person
-    const personId = id
-      ? (await prisma.person.update({ where: { id }, data: personData })).id
-      : (await prisma.person.create({ data: personData })).id;
+    await prisma.$transaction(async (tx) => {
+      const before = id ? await tx.person.findUnique({ where: { id }, include: { user: true, doctor: true } }) : null;
+      if (id && !before) throw new Refused("That team member no longer exists.");
+      if (before && !canEditStaff(actor.role, before)) throw new Refused("Only an owner can edit this team member.");
 
-    // login account
-    if (username) {
-      const existing = await prisma.user.findUnique({ where: { personId } });
-      const taken = await prisma.user.findFirst({ where: { username, personId: { not: personId } } });
-      if (taken) return { error: `Username “${username}” is already taken.` };
-      if (!existing && !password) return { error: "Set a password for the new login." };
-      const pwd = password ? { passwordHash: await hashPassword(password), needsPasswordReset: false } : {};
-      await prisma.user.upsert({
-        where: { personId },
-        update: { username, role, activeStatus: personData.activeStatus, ...pwd },
-        create: { personId, username, role, activeStatus: personData.activeStatus, passwordHash: (pwd as { passwordHash?: string }).passwordHash ?? "" },
+      // only an owner switches someone on or off; for anyone else it stays as it is
+      const active = canRemoveStaff(actor.role) ? b(fd, "activeStatus") : before?.activeStatus ?? true;
+      const loginActive = canRemoveStaff(actor.role) ? active : before?.user?.activeStatus ?? active;
+      if (before?.user?.role === "OWNER" && before.user.activeStatus && (!active || (username && role !== "OWNER")))
+        await keepAnOwner(tx, before.id);
+
+      // person
+      const data = { ...personData, activeStatus: active };
+      const personId = id
+        ? (await tx.person.update({ where: { id }, data })).id
+        : (await tx.person.create({ data })).id;
+
+      // login account
+      if (username && role) {
+        const taken = await tx.user.findFirst({ where: { username, personId: { not: personId } } });
+        if (taken) throw new Refused(`Username “${username}” is already taken.`);
+        if (!before?.user && !passwordHash) throw new Refused("Set a password for the new login.");
+        const pwd = passwordHash ? { passwordHash, needsPasswordReset: false } : {};
+        await tx.user.upsert({
+          where: { personId },
+          update: { username, role, activeStatus: loginActive, ...pwd },
+          create: { personId, username, role, activeStatus: loginActive, ...pwd },
+        });
+      } else if (before?.user) {
+        // the login is left alone, but never working for someone switched off
+        await tx.user.update({ where: { personId }, data: { activeStatus: loginActive } });
+      }
+
+      // doctor profile + revenue contract
+      if (isDoctor) {
+        const contract = {
+          degree: s(fd, "degree"), designation1: s(fd, "designation"), regNo: s(fd, "regNo"),
+          rxHeader: rxCornerText(rxCorner) || null,
+          consultantSharePct: f(fd, "consultantSharePct", 20),
+          operatorSharePct: f(fd, "operatorSharePct", 40),
+          deductLabBeforeSplit: b(fd, "deductLabBeforeSplit"),
+        };
+        await tx.doctor.upsert({
+          where: { personId },
+          update: contract,
+          create: { personId, isOwner: false, activeStatus: "Active", ...contract },
+        });
+      }
+
+      const from = before?.user?.role ?? null, to = username ? role! : from;
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id, entity: "staff", entityId: String(personId), action: id ? "update" : "create",
+          ...(from !== to ? { diff: { role: { from, to } } } : {}),
+        },
       });
-    }
-
-    // doctor profile + revenue contract
-    if (isDoctor) {
-      const contract = {
-        degree: s(fd, "degree"), designation1: s(fd, "designation"), regNo: s(fd, "regNo"),
-        rxHeader: rxCornerText(rxCorner) || null,
-        consultantSharePct: f(fd, "consultantSharePct", 20),
-        operatorSharePct: f(fd, "operatorSharePct", 40),
-        deductLabBeforeSplit: b(fd, "deductLabBeforeSplit"),
-      };
-      await prisma.doctor.upsert({
-        where: { personId },
-        update: contract,
-        create: { personId, isOwner: false, activeStatus: "Active", ...contract },
-      });
-    }
-
-    await prisma.auditLog.create({ data: { actorId: actor.id, entity: "staff", entityId: String(personId), action: id ? "update" : "create" } });
+    });
   } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
     console.error("saveStaff failed", e);
     return { error: "Could not save the staff member." };
   }
@@ -94,9 +134,22 @@ export async function saveStaff(_prev: StaffFormState, fd: FormData): Promise<St
   redirect("/team");
 }
 
-export async function setStaffActive(personId: number, active: boolean) {
-  await requireRole("OWNER");
-  await prisma.person.update({ where: { id: personId }, data: { activeStatus: active } });
-  await prisma.user.updateMany({ where: { personId }, data: { activeStatus: active } });
+export async function setStaffActive(personId: number, active: boolean): Promise<{ error?: string }> {
+  const actor = await requireRole("OWNER");
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (!active) await keepAnOwner(tx, personId);
+      await tx.person.update({ where: { id: personId }, data: { activeStatus: active } });
+      await tx.user.updateMany({ where: { personId }, data: { activeStatus: active } });
+      // signed out for good, so an old session does not come back to life with the login
+      if (!active) await tx.session.deleteMany({ where: { user: { personId } } });
+      await tx.auditLog.create({ data: { actorId: actor.id, entity: "staff", entityId: String(personId), action: active ? "activate" : "deactivate" } });
+    });
+  } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    console.error("setStaffActive failed", e);
+    return { error: "Could not save. Please try again." };
+  }
   revalidatePath("/team");
+  return {};
 }

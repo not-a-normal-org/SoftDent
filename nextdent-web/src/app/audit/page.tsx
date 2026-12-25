@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { getAuditLog } from "@/lib/audit";
 import { fmtDateTime } from "@/lib/format";
 import { clinicToday, parseRange, rangeDates, rangeLabel, rangeQuery } from "@/lib/date-range";
@@ -15,7 +16,7 @@ const actionChip: Record<string, string> = {
 };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; page?: string }> }) {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const sp = await searchParams;
   const today = clinicToday();
   const range = parseRange(sp, today);

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { getClinicConfig } from "@/lib/settings";
 import ClinicConfigForm from "@/components/ClinicConfigForm";
 
 export default async function ClinicSettingsPage() {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const { settings, rxDoc } = await getClinicConfig();
 
   return (

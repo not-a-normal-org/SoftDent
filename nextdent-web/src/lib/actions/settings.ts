@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { LOOKUP_TABLES, type LookupKey } from "@/lib/settings";
 
 export type TreatmentFormState = { error?: string };
@@ -14,7 +15,7 @@ const b = (fd: FormData, k: string) => fd.get(k) === "on" || fd.get(k) === "1";
 
 // ── treatment catalog ──
 export async function saveTreatment(_prev: TreatmentFormState, fd: FormData): Promise<TreatmentFormState> {
-  const user = await requireRole("OWNER");
+  const user = await requireRole(...OFFICE_ROLES);
   const id = s(fd, "id");
   const name = s(fd, "name");
   if (!name) return { error: "Name is required." };
@@ -32,14 +33,14 @@ export async function saveTreatment(_prev: TreatmentFormState, fd: FormData): Pr
 }
 
 export async function deleteTreatment(id: number) {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   await prisma.treatment.delete({ where: { id } });
   revalidatePath("/settings/treatments");
 }
 
 // ── generic lookup lists ──
 export async function addLookup(key: LookupKey, fd: FormData) {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const cfg = LOOKUP_TABLES[key];
   const value = s(fd, "value");
   if (!cfg || !value) redirect("/settings/lists");
@@ -51,7 +52,7 @@ export async function addLookup(key: LookupKey, fd: FormData) {
 }
 
 export async function deleteLookup(key: LookupKey, id: number) {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const cfg = LOOKUP_TABLES[key];
   if (!cfg) redirect("/settings/lists");
   await prisma.$executeRawUnsafe(`DELETE FROM "${cfg.table}" WHERE id = $1`, id);
@@ -60,7 +61,7 @@ export async function deleteLookup(key: LookupKey, id: number) {
 
 // ── clinic settings + Rx letterhead ──
 export async function saveClinicConfig(_prev: ClinicFormState, fd: FormData): Promise<ClinicFormState> {
-  const user = await requireRole("OWNER");
+  const user = await requireRole(...OFFICE_ROLES);
   try {
     const existing = await prisma.clinicSetting.findFirst();
     const workingDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => fd.get(`day-${d}`) === "on");

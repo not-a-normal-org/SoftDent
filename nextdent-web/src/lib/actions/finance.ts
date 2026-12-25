@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { fromDateInput } from "@/lib/format";
 import { isIncomeCategory } from "@/lib/income-constants";
 
@@ -30,7 +31,7 @@ function money(fd: FormData): { amount: number } | { error: string } {
 }
 
 export async function addExpense(_prev: FinanceFormState, fd: FormData): Promise<FinanceFormState> {
-  const user = await requireRole("OWNER");
+  const user = await requireRole(...OFFICE_ROLES);
   const parsed = money(fd);
   if ("error" in parsed) return { error: parsed.error };
   const amount = parsed.amount;
@@ -53,14 +54,14 @@ export async function addExpense(_prev: FinanceFormState, fd: FormData): Promise
 }
 
 export async function deleteExpense(id: number) {
-  const user = await requireRole("OWNER");
+  const user = await requireRole(...OFFICE_ROLES);
   await prisma.expense.delete({ where: { id } });
   await prisma.auditLog.create({ data: { actorId: user.id, entity: "expense", entityId: String(id), action: "delete" } });
   revalidatePath("/finance");
 }
 
 export async function addIncome(_prev: FinanceFormState, fd: FormData): Promise<FinanceFormState> {
-  const user = await requireRole("OWNER");
+  const user = await requireRole(...OFFICE_ROLES);
   const parsed = money(fd);
   if ("error" in parsed) return { error: parsed.error };
   const amount = parsed.amount;
@@ -85,7 +86,7 @@ export async function addIncome(_prev: FinanceFormState, fd: FormData): Promise<
 }
 
 export async function deleteIncome(id: number) {
-  const user = await requireRole("OWNER");
+  const user = await requireRole(...OFFICE_ROLES);
   await prisma.income.delete({ where: { id } });
   await prisma.auditLog.create({ data: { actorId: user.id, entity: "income", entityId: String(id), action: "delete" } });
   revalidatePath("/finance");

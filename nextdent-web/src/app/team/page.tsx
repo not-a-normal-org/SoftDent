@@ -1,19 +1,23 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
-import { listStaff } from "@/lib/team";
-import { setStaffActive } from "@/lib/actions/team";
+import { activeOwnerPersonIds, listStaff } from "@/lib/team";
+import { OFFICE_ROLES, ROLE_LABEL, canEditStaff, canRemoveStaff } from "@/lib/roles";
+import StaffActiveButton from "@/components/StaffActiveButton";
 import { initials } from "@/lib/format";
 
 const roleChip: Record<string, string> = {
   OWNER: "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
+  ADMIN: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
+  MANAGER: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
   DOCTOR: "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300",
   RECEPTIONIST: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
   ASSISTANT: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
 };
 
 export default async function TeamPage() {
-  await requireRole("OWNER");
-  const staff = await listStaff();
+  const user = await requireRole(...OFFICE_ROLES);
+  const [staff, owners] = await Promise.all([listStaff(), activeOwnerPersonIds()]);
+  const isLastOwner = (personId: number) => owners.length === 1 && owners[0] === personId;
 
   return (
     <div className="space-y-6">
@@ -39,11 +43,11 @@ export default async function TeamPage() {
                   {s.user ? `@${s.user.username}` : "no login"}{s.primaryPhone ? ` · ${s.primaryPhone}` : ""}{s.doctor ? " · 🩺 doctor" : ""}
                 </div>
               </div>
-              {s.user && <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${roleChip[s.user.role] ?? roleChip.ASSISTANT}`}>{s.user.role}</span>}
-              <form action={setStaffActive.bind(null, s.id, !s.activeStatus)}>
-                <button className="rounded-md px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">{s.activeStatus ? "Deactivate" : "Activate"}</button>
-              </form>
-              <Link href={`/team/${s.id}/edit`} className="text-xs text-teal-700 hover:underline dark:text-teal-400">Edit</Link>
+              {s.user && <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${roleChip[s.user.role] ?? roleChip.ASSISTANT}`}>{ROLE_LABEL[s.user.role]}</span>}
+              {canRemoveStaff(user.role) && (isLastOwner(s.id)
+                ? <span className="px-2 py-1 text-xs text-slate-400 dark:text-slate-500" title="The last active owner can't be deactivated">Last owner</span>
+                : <StaffActiveButton personId={s.id} name={s.fullName} active={s.activeStatus} />)}
+              {canEditStaff(user.role, s) && <Link href={`/team/${s.id}/edit`} className="text-xs text-teal-700 hover:underline dark:text-teal-400">Edit</Link>}
             </li>
           ))}
         </ul>

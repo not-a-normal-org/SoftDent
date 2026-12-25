@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { getLookups, type LookupKey } from "@/lib/settings";
 import { addLookup, deleteLookup } from "@/lib/actions/settings";
 
 export default async function ListsPage() {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const lookups = await getLookups();
 
   return (

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { getTreatment } from "@/lib/settings";
 import TreatmentForm from "@/components/TreatmentForm";
 
 export default async function EditTreatmentPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const { id } = await params;
   const tid = Number.parseInt(id, 10);
   if (Number.isNaN(tid)) notFound();

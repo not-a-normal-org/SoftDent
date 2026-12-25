@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { listSmsTemplates, getBalance } from "@/lib/sms";
 import SmsTemplateForm from "@/components/SmsTemplateForm";
 
 export default async function SmsSettingsPage() {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const [templates, balance] = await Promise.all([listSmsTemplates(), getBalance()]);
   const configured = Boolean(process.env.BULKSMS_API_KEY);
 

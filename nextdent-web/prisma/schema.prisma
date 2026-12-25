@@ -22,6 +22,8 @@ datasource db {
 // ─────────────────────────── enums ───────────────────────────
 enum Role {
   OWNER
+  ADMIN
+  MANAGER
   DOCTOR
   RECEPTIONIST
   ASSISTANT

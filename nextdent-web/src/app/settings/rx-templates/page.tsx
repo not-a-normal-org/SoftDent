@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { listRxTemplates } from "@/lib/prescriptions";
 import { deleteRxTemplate } from "@/lib/actions/rx-templates";
 import { fmtDate } from "@/lib/format";
 
 export default async function RxTemplatesPage() {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const templates = await listRxTemplates();
 
   return (

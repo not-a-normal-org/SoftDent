@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { PAYOUT_ROLES } from "@/lib/roles";
 import { normalizeRange, type Granularity } from "@/lib/payout-period";
 import { parseMember } from "@/lib/payouts";
 import { buildPayoutCsv } from "@/lib/payouts-export";
@@ -7,10 +8,11 @@ import { buildPayoutCsv } from "@/lib/payouts-export";
 const BYS: readonly Granularity[] = ["month", "day", "year"];
 
 // GET /team/payouts/export?from=&to=&kind=summary|detail&by=month|day|year&member=all|<doctor id>
-// The same OWNER-only check as the payouts page: requireRole redirects anyone else to
+// Only for those who may see everyone's payouts: the file names every doctor on a
+// payment, so a doctor does not get it. requireRole redirects anyone else to
 // /login or away, so the file is never built for them.
 export async function GET(request: NextRequest) {
-  await requireRole("OWNER");
+  await requireRole(...PAYOUT_ROLES);
   const sp = request.nextUrl.searchParams;
   const range = normalizeRange(sp.get("from"), sp.get("to"));
   const kind = sp.get("kind") === "detail" ? "detail" : "summary";

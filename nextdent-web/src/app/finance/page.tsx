@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 import { getFinanceOverview } from "@/lib/finance";
 import { deleteExpense, deleteIncome } from "@/lib/actions/finance";
 import { taka, fmtDate } from "@/lib/format";
@@ -9,7 +10,7 @@ import ExpenseForm from "@/components/ExpenseForm";
 import IncomeForm from "@/components/IncomeForm";
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   const today = clinicToday();
   const range = parseRange(await searchParams, today);
   const label = rangeLabel(range, today);

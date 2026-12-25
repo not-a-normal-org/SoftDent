@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { OFFICE_ROLES } from "@/lib/roles";
 
 export type RxTemplateFormState = { error?: string };
 
@@ -13,7 +14,7 @@ const i = (fd: FormData, k: string) => { const v = s(fd, k); const n = v ? parse
 type Line = { drug?: string; dose?: string; meal?: string; duration?: string };
 
 export async function saveRxTemplate(_prev: RxTemplateFormState, fd: FormData): Promise<RxTemplateFormState> {
-  const user = await requireRole("OWNER");
+  const user = await requireRole(...OFFICE_ROLES);
   const id = i(fd, "id");
   const name = s(fd, "name");
   if (!name) return { error: "Template name is required." };
@@ -53,7 +54,7 @@ export async function saveRxTemplate(_prev: RxTemplateFormState, fd: FormData): 
 }
 
 export async function deleteRxTemplate(id: number) {
-  await requireRole("OWNER");
+  await requireRole(...OFFICE_ROLES);
   await prisma.rxTemplateDrug.deleteMany({ where: { templateId: id } });
   await prisma.rxTemplate.delete({ where: { id } });
   revalidatePath("/settings/rx-templates");
