@@ -8,6 +8,7 @@ import { fmtTime, fromDateInput, toDateInput, toTimeInput } from "./format";
 import { rangeBounds, type DateRange } from "./date-range";
 import { patientSearchSql } from "./patients";
 import { sqlInstant } from "./sql";
+import { normalisePhone } from "./sms-text";
 
 /**
  * The clinic's calendar day containing `date`, as an instant range.
@@ -256,7 +257,7 @@ export async function getSchedule(range: DateRange, filter: ApptFilter = {}): Pr
   const [rows, settings] = await Promise.all([
     prisma.appointment.findMany({
       where: { appointmentDate: { gte: start, lt: end }, ...filterWhere(filter) },
-      include: apptInclude, orderBy: [{ appointmentDate: "asc" }, ...apptOrder],
+      include: { ...apptInclude, smsLogs: { orderBy: { id: "desc" } } }, orderBy: [{ appointmentDate: "asc" }, ...apptOrder],
     }),
     prisma.clinicSetting.findFirst({ select: { slotMinutes: true } }),
   ]);
@@ -270,6 +271,7 @@ export async function getSchedule(range: DateRange, filter: ApptFilter = {}): Pr
     const who = { name: l.actor?.person.fullName ?? l.actor?.username ?? "Someone since removed", at: l.at };
     (l.action === "create" ? entered : changed).set(l.entityId!, who);
   }
+  const now = new Date();
   return rows.map((a) => {
     const held = busyTime(a, settings?.slotMinutes ?? 30);
     const timed = a.startsAt && toTimeInput(a.startsAt) !== "00:00";
@@ -278,6 +280,12 @@ export async function getSchedule(range: DateRange, filter: ApptFilter = {}): Pr
       patientId: a.patientId, phone: a.patient?.primaryPhone ?? a.guestPhone, unit: a.allocatedUnit, status: a.status, treatment: a.treatment, note: a.note,
       doctorId: a.doctorId, doctorName: a.doctor?.person.fullName ?? null, start: held?.start ?? null, end: held?.end ?? null,
       time: timed ? [fmtTime(a.startsAt), fmtTime(a.endsAt)].filter(Boolean).join(" – ") : null,
+      sms: a.smsLogs.map((m) => ({
+        id: m.id, key: m.templateKey, status: m.status, error: m.error, at: m.sentAt, automatic: m.automatic,
+        oldTime: +(m.forTime ?? 0) !== +(a.startsAt ?? 0),
+      })),
+      canText: !!timed && a.startsAt! > now && !["CANCELLED", "COMPLETED", "WAITLISTED"].includes(a.status ?? "")
+        && normalisePhone(a.patient?.primaryPhone ?? a.guestPhone) !== null,
       enteredBy: entered.get(String(a.id)) ?? null, changedBy: changed.get(String(a.id)) ?? null,
     };
   });

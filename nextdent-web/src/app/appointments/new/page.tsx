@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAppointmentEditorData, getBusy } from "@/lib/appointments";
+import { smsForForm } from "@/lib/appointment-sms";
 import { firstFreeSlot, toMinutes } from "@/lib/appointment-busy";
 import { clinicToday, isIsoDate } from "@/lib/date-range";
 import { toTimeInput } from "@/lib/format";
@@ -15,10 +16,11 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
   const date = isIsoDate(sp.date) ? sp.date : today;
   const pid = patientId ? Number.parseInt(patientId, 10) : NaN;
 
-  const [data, busy, patient] = await Promise.all([
+  const [data, busy, patient, sms] = await Promise.all([
     getAppointmentEditorData(),
     getBusy(date),
-    Number.isFinite(pid) ? prisma.patient.findUnique({ where: { id: pid }, select: { id: true, fullName: true } }) : null,
+    Number.isFinite(pid) ? prisma.patient.findUnique({ where: { id: pid }, select: { id: true, fullName: true, primaryPhone: true } }) : null,
+    smsForForm(),
   ]);
 
   // the slot clicked in the day view, or else the first one still free
@@ -41,7 +43,8 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
         defaultUnit={unit}
         defaultStart={time}
         initialBusy={busy}
-        initialPatient={patient ? { id: patient.id, name: patient.fullName } : null}
+        sms={sms}
+        initialPatient={patient ? { id: patient.id, name: patient.fullName, phone: patient.primaryPhone } : null}
       />
     </div>
   );

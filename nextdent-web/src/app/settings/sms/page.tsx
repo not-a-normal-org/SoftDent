@@ -2,11 +2,13 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { OFFICE_ROLES } from "@/lib/roles";
 import { listSmsTemplates, getBalance } from "@/lib/sms";
+import { lastReminders, smsSettings } from "@/lib/appointment-sms";
+import SmsSettingsForm from "@/components/SmsSettingsForm";
 import SmsTemplateForm from "@/components/SmsTemplateForm";
 
 export default async function SmsSettingsPage() {
   await requireRole(...OFFICE_ROLES);
-  const [templates, balance] = await Promise.all([listSmsTemplates(), getBalance()]);
+  const [templates, balance, settings, last] = await Promise.all([listSmsTemplates(), getBalance(), smsSettings(), lastReminders()]);
   const configured = Boolean(process.env.BULKSMS_API_KEY);
 
   return (
@@ -14,7 +16,7 @@ export default async function SmsSettingsPage() {
       <Link href="/settings" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400">← Settings</Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">SMS templates</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">SMS</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Messages must be written in Bangla — the gateway rejects English on a masked sender ID.{" "}
             <Link href="/settings/sms/test" className="text-teal-700 hover:underline dark:text-teal-400">Send a test →</Link>
@@ -44,6 +46,9 @@ export default async function SmsSettingsPage() {
         </p>
       )}
 
+      <SmsSettingsForm settings={settings} last={last} timerReady={!!process.env.REMINDER_KEY} />
+
+      <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Message texts</h2>
       <div className="space-y-3">
         {templates.map((t) => (
           <SmsTemplateForm key={t.id} template={t} />

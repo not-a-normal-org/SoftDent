@@ -264,6 +264,7 @@ model Appointment {
   smsSent         Boolean   @default(false)
   note            String?
   gcalId          String?
+  smsLogs         SmsLog[]
 
   @@index([appointmentDate])
   @@index([patientId])
@@ -450,6 +451,11 @@ model ClinicSetting {
   openTime                String  @default("15:00")
   closeTime               String  @default("19:00")
   slotMinutes             Int     @default(30)
+  /// Appointment texts: the booking form offers a confirmation; tomorrow's patients are
+  /// reminded automatically at smsReminderTime ("HH:MM", clinic time)
+  smsConfirm              Boolean @default(true)
+  smsReminder             Boolean @default(false)
+  smsReminderTime         String  @default("21:00")
 }
 
 model DocumentTemplate {
@@ -771,7 +777,7 @@ model SmsLog {
   phone       String
   body        String
   templateKey String?
-  /// SENT when the gateway returned 202, FAILED otherwise.
+  /// SENT when the gateway returned 202, FAILED otherwise; SENDING while it is asked.
   status      String
   /// Raw gateway response code — 202 success, 1007 insufficient balance, etc.
   gatewayCode String?
@@ -780,7 +786,16 @@ model SmsLog {
   /// each once concatenated — roughly double the cost of Latin text.
   segments    Int      @default(1)
   sentAt      DateTime @default(now())
+  /// The booking it is about, and the start it told the patient, which may since have moved
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  appointmentId Int?
+  forTime       DateTime?
+  /// Sent by the timer. `autoKey` names the booked time it is for, so there is only one
+  /// automatic attempt; it is cleared when the whole account was refused, to try again.
+  automatic     Boolean  @default(false)
+  autoKey       String?  @unique
 
   @@index([patientId])
+  @@index([appointmentId])
   @@index([sentAt])
 }

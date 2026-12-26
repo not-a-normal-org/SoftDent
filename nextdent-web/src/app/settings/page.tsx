@@ -7,7 +7,7 @@ const CARDS = [
   { href: "/settings/units", icon: "🪑", title: "Dental units", desc: "Add or remove the units shown on the appointment schedule" },
   { href: "/settings/lists", icon: "📋", title: "Lookup lists", desc: "Occupations, relations, shades, categories…" },
   { href: "/settings/rx-templates", icon: "℞", title: "Rx templates", desc: "Reusable prescription templates with drugs" },
-  { href: "/settings/sms", icon: "💬", title: "SMS templates", desc: "Bangla appointment & payment messages, gateway balance" },
+  { href: "/settings/sms", icon: "💬", title: "SMS", desc: "Appointment confirmations and reminders, message texts, balance" },
   { href: "/settings/sms/test", icon: "📲", title: "SMS test", desc: "Send a real message to check the gateway, and see recent sends" },
   { href: "/settings/clinic", icon: "🏥", title: "Clinic & letterhead", desc: "Schedule, Rx defaults, automation, prescription header/footer" },
   { href: "/settings/calendar", icon: "📆", title: "Google Calendar", desc: "Connect a Google account to sync appointments" },

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { busyTime, getBusy } from "@/lib/appointments";
+import { sendAppointmentSms, smsSettings } from "@/lib/appointment-sms";
 import { clashSubject, findClashes, toHhmm, type Clash } from "@/lib/appointment-busy";
 import { isStatus, statusMeta } from "@/lib/appointment-constants";
 import { isIsoDate } from "@/lib/date-range";
@@ -93,6 +94,7 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
     data: { patientId: pid, eventType: "appointment", refId, occurredAt: startsAt ?? data.appointmentDate ?? new Date(), summary: `Appointment${data.allocatedUnit ? ` (${data.allocatedUnit})` : ""}` },
   });
 
+  let saved: number;
   try {
     const before = id
       ? await prisma.appointment.findUnique({
@@ -120,11 +122,13 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
     }
 
     if (id) {
+      saved = id;
       await prisma.appointment.update({ where: { id }, data });
       if (before && before.patientId === null && patientId) await addToTimeline(patientId, id);
       await prisma.auditLog.create({ data: { actorId: user.id, entity: "appointment", entityId: String(id), action: "update" } });
     } else {
       const appt = await prisma.appointment.create({ data });
+      saved = appt.id;
       if (patientId) await addToTimeline(patientId, appt.id);
       await prisma.auditLog.create({ data: { actorId: user.id, entity: "appointment", entityId: String(appt.id), action: "create" } });
     }
@@ -133,8 +137,22 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
     return { error: "Could not save the appointment. Please try again." };
   }
 
+  // The booking stands whether or not the text goes out; the details panel, opened on
+  // this booking, says which.
+  let texted = false;
+  if (str(fd, "sendSms") === "1") {
+    try {
+      if ((await smsSettings()).smsConfirm) {
+        texted = true;
+        await sendAppointmentSms(saved, id ? "APPT_RESCHEDULED" : "APPT_CONFIRMED");
+      }
+    } catch (e) {
+      console.error("appointment sms failed", e instanceof Error ? e.message : e);
+    }
+  }
+
   revalidatePath("/appointments");
-  redirect(`/appointments?date=${dateStr}`);
+  redirect(`/appointments?date=${dateStr}${texted ? `&appt=${saved}` : ""}`);
 }
 
 /** Changes a status. A cancelled booking has given up its time, so it comes back only through the form, which checks. */

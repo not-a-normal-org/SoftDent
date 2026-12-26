@@ -58,6 +58,10 @@ export type Booking = Omit<Busy, "start" | "end"> & {
   note: string | null;
   /** the booked time in words, for a cancelled one, which no longer holds it */
   time: string | null;
+  /** texts sent about it, latest first */
+  sms: { id: number; key: string | null; status: string; error: string | null; at: Date; automatic: boolean; /** it told a time that has since changed */ oldTime: boolean }[];
+  /** still to come, not cancelled, and with a mobile number */
+  canText: boolean;
   /** null when the booking came from the old system, which did not record it */
   enteredBy: { name: string; at: Date } | null;
   /** the last person to change it, if anyone has */

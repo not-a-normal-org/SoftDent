@@ -1,11 +1,12 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { countSegments, type SmsValues } from "./sms-text";
+import { countSegments, normalisePhone, type SmsValues } from "./sms-text";
 import { fmtDate, fmtTime, toDateInput, CLINIC_TZ } from "./format";
 
 // The text maths is pure and the preview needs it in the browser, so it lives in
 // sms-text.ts and is re-exported here — callers keep importing from one place.
-export { countSegments, renderTemplate, missingPlaceholders, placeholdersIn } from "./sms-text";
+export { countSegments, normalisePhone, renderTemplate, missingPlaceholders, placeholdersIn } from "./sms-text";
 export type { SmsValues } from "./sms-text";
 
 /**
@@ -25,7 +26,8 @@ export type { SmsValues } from "./sms-text";
  * phone numbers, names and amounts.
  */
 
-const BASE = "https://bulksmsbd.net/api";
+// BULKSMS_BASE_URL is only for tests, which must not reach the real gateway
+const BASE = process.env.BULKSMS_BASE_URL || "https://bulksmsbd.net/api";
 
 /** Gateway response codes worth explaining to a receptionist rather than showing raw. */
 const CODES: Record<string, string> = {
@@ -51,21 +53,11 @@ const CODES: Record<string, string> = {
   "1032": "This server's IP is not whitelisted with the gateway",
 };
 
-export const describeCode = (code: string) => CODES[code] ?? `Gateway error ${code}`;
+/** Refusals that are about the account, not the number: every other message would fail as well. */
+export const isAccountProblem = (code: string) =>
+  code === "unconfigured" || (/^10\d\d$/.test(code) && !["1001", "1003", "1005", "1012"].includes(code));
 
-/**
- * Normalise a Bangladeshi mobile number to the gateway's format: 8801XXXXXXXXX,
- * country code included, no plus sign, no separators.
- * Returns null if it does not look like a BD mobile number.
- */
-export function normalisePhone(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const d = String(raw).replace(/\D/g, "");
-  if (/^8801\d{9}$/.test(d)) return d;
-  if (/^01\d{9}$/.test(d)) return `88${d}`;
-  if (/^1\d{9}$/.test(d)) return `880${d}`;
-  return null;
-}
+export const describeCode = (code: string) => CODES[code] ?? `Gateway error ${code}`;
 
 type SendResult = { ok: boolean; code: string; message: string; raw: string };
 
@@ -87,38 +79,47 @@ function parseResponse(text: string): { code: string } {
   return { code: m ? m[1] : "unknown" };
 }
 
-/** Send one message to one number. Logs the attempt either way. */
+/**
+ * Send one message to one number. The attempt is written down before the gateway is asked,
+ * so a crash in between leaves a trace; with `autoKey`, a second attempt at the same
+ * automatic message stops there, even if two runs overlap.
+ */
 export async function sendSms(opts: {
   to: string;
   body: string;
   patientId?: number | null;
   templateKey?: string | null;
+  appointmentId?: number;
+  /** the appointment start the message tells */
+  forTime?: Date | null;
+  autoKey?: string;
 }): Promise<SendResult> {
   const { apiKey, senderId, configured } = config();
   const phone = normalisePhone(opts.to);
-  const { segments } = countSegments(opts.body);
-
-  const log = async (status: string, code: string | null, error: string | null) => {
-    await prisma.smsLog.create({
+  let id: number;
+  try {
+    ({ id } = await prisma.smsLog.create({
       data: {
-        patientId: opts.patientId ?? null,
-        phone: phone ?? String(opts.to),
-        body: opts.body,
-        templateKey: opts.templateKey ?? null,
-        status,
-        gatewayCode: code,
-        error,
-        segments,
+        patientId: opts.patientId ?? null, phone: phone ?? String(opts.to), body: opts.body, templateKey: opts.templateKey ?? null,
+        status: "SENDING", segments: countSegments(opts.body).segments,
+        appointmentId: opts.appointmentId, forTime: opts.forTime, automatic: !!opts.autoKey, autoKey: opts.autoKey,
       },
-    });
-  };
+      select: { id: true },
+    }));
+  } catch (e) {
+    if (opts.autoKey && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
+      return { ok: false, code: "duplicate", message: "Already sent.", raw: "" };
+    throw e;
+  }
+  const done = (status: string, code: string | null, error: string | null, retry = false) =>
+    prisma.smsLog.update({ where: { id }, data: { status, gatewayCode: code, error, ...(retry ? { autoKey: null } : {}) } });
 
   if (!phone) {
-    await log("FAILED", null, "Not a valid Bangladeshi mobile number");
+    await done("FAILED", null, "Not a valid Bangladeshi mobile number");
     return { ok: false, code: "1001", message: describeCode("1001"), raw: "" };
   }
   if (!configured) {
-    await log("FAILED", null, "BULKSMS_API_KEY is not set");
+    await done("FAILED", null, "BULKSMS_API_KEY is not set", true);
     return { ok: false, code: "unconfigured", message: "SMS is not configured yet.", raw: "" };
   }
 
@@ -133,17 +134,20 @@ export async function sendSms(opts: {
         number: phone,
         message: opts.body,
       }),
+      // staff wait on this when booking
+      signal: AbortSignal.timeout(15_000),
     });
     raw = await res.text();
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Network error";
-    await log("FAILED", null, msg);
+    const timedOut = e instanceof Error && e.name === "TimeoutError";
+    const msg = timedOut ? "The SMS gateway did not answer, so it may or may not have been sent" : "The SMS gateway could not be reached";
+    await done("FAILED", null, msg);
     return { ok: false, code: "network", message: msg, raw: "" };
   }
 
   const { code } = parseResponse(raw);
   const ok = code === "202";
-  await log(ok ? "SENT" : "FAILED", code, ok ? null : describeCode(code));
+  await done(ok ? "SENT" : "FAILED", code, ok ? null : describeCode(code), isAccountProblem(code));
   return { ok, code, message: describeCode(code), raw };
 }
 

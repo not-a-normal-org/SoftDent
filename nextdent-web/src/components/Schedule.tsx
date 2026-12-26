@@ -6,6 +6,7 @@ import { moveAppointment, changeStatus, type Conflict } from "@/lib/actions/appo
 import { clock12, fmtDateTime, initials } from "@/lib/format";
 import { LEGEND, STATUSES, statusMeta } from "@/lib/appointment-constants";
 import { findClashes, freeSlots, slotRows, toHhmm, toMinutes, type Booking } from "@/lib/appointment-busy";
+import ApptSms from "@/components/ApptSms";
 import GuestBadge from "@/components/GuestBadge";
 
 const ROW = 78; // px per slot: room for four lines
@@ -78,6 +79,8 @@ export default function Schedule({ date, bookings, units, open, close, slotMinut
   // a unit no longer in Settings, or none at all, still gets its column
   const columns = [...units, ...[...new Set(onGrid.map((b) => b.unit ?? NO_UNIT))].filter((u) => !units.includes(u)).sort()];
   const matches = (b: Booking) => (!doctorId || b.doctorId === doctorId) && (!status || statusMeta(b.status).key === status);
+  // the last text about a booking still to come did not go out
+  const unsent = shown.filter((b) => b.canText && b.sms[0] && b.sms[0].status !== "SENT");
   const chosen = shown.find((b) => b.id === selected) ?? null;
 
   const move = (b: Timed, to: Place, accepted: number[] = []) => start(async () => {
@@ -238,6 +241,13 @@ export default function Schedule({ date, bookings, units, open, close, slotMinut
           </div>
         </section>
 
+        {unsent.length > 0 && (
+          <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
+            <span>SMS not sent:</span>
+            {unsent.map((b) => <button key={b.id} type="button" onClick={() => setSelected(b.id)} className="font-semibold underline">{b.name}</button>)}
+          </div>
+        )}
+
         {offGrid.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
             <span>Cancelled or no time:</span>
@@ -365,6 +375,7 @@ function Details({ b, onClose }: { b: Booking; onClose: () => void }) {
             <p className="whitespace-pre-wrap break-words">{b.note}</p>
           </div>
         )}
+        <ApptSms b={b} />
         {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>}
         <div className="space-y-2 text-center text-sm font-medium">
           <Link href={`/appointments/${b.id}/edit`} className="block rounded-lg bg-blue-700 px-3 py-2 text-white hover:bg-blue-800">Edit</Link>

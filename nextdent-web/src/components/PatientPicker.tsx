@@ -10,7 +10,7 @@ export default function PatientPicker({
   onPick,
   placeholder = "Search patient by name or phone…",
 }: {
-  onPick: (p: { id: number; name: string }) => void;
+  onPick: (p: { id: number; name: string; phone: string | null }) => void;
   placeholder?: string;
 }) {
   const [q, setQ] = useState("");
@@ -57,7 +57,7 @@ export default function PatientPicker({
           <ul className="max-h-64 overflow-auto py-1">
             {hits.map((h) => (
               <li key={h.id}>
-                <button type="button" onClick={() => { onPick({ id: h.id, name: h.fullName }); setOpen(false); type(""); }}
+                <button type="button" onClick={() => { onPick({ id: h.id, name: h.fullName, phone: h.primaryPhone }); setOpen(false); type(""); }}
                   className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-700/50">
                   <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{h.fullName}</span>
                   {h.primaryPhone && <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{h.primaryPhone}</span>}

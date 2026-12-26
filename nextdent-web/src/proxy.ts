@@ -9,7 +9,8 @@ const SESSION_COOKIE = "nd_session"; // keep in sync with lib/auth.ts (not impor
 // gated probe redirects to /login and reports the app healthy when the DB is down.
 // It returns only {ok, db} — no patient data, no session, nothing to enumerate.
 // The two password pages are for people who cannot sign in.
-const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password", "/api/health"]);
+// The reminder run is called by Google's timer, and checks its own key.
+const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password", "/api/health", "/api/reminders/run"]);
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

@@ -2,6 +2,35 @@
 // previews). It lives apart from lib/sms.ts because that module is server-only —
 // same split as billing-math.ts against billing.ts.
 
+/** The messages about an appointment, by template key, as staff see them named. */
+export const APPT_SMS = { APPT_CONFIRMED: "Confirmation", APPT_RESCHEDULED: "New time", APPT_REMINDED: "Reminder" } as const;
+export type ApptSmsKey = keyof typeof APPT_SMS;
+export const isApptSmsKey = (k: string | null): k is ApptSmsKey => !!k && Object.hasOwn(APPT_SMS, k);
+
+/** When reminders can go out: 4 PM to 10 PM. Google's timer runs through these hours only. */
+export const REMINDER_TIMES = Array.from({ length: 13 }, (_, i) => `${16 + Math.floor(i / 2)}:${i % 2 ? "30" : "00"}`);
+
+/**
+ * Normalise a Bangladeshi mobile number to the gateway's format: 8801XXXXXXXXX,
+ * country code included, no plus sign, no separators.
+ * Returns null if it does not look like a BD mobile number.
+ */
+export function normalisePhone(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const d = String(raw).replace(/\D/g, "");
+  if (/^8801\d{9}$/.test(d)) return d;
+  if (/^01\d{9}$/.test(d)) return `88${d}`;
+  if (/^1\d{9}$/.test(d)) return `880${d}`;
+  return null;
+}
+
+/** Why the gateway would refuse this text, or null. Our sender name may only send Bangla (code 1012). */
+export function checkBody(body: string): string | null {
+  if (!body.trim()) return "The message is empty.";
+  if (/\{\w+\}/.test(body)) return "The message still has an unfilled {placeholder}.";
+  return /[\u0980-\u09FF]/.test(body) ? null : "The message must be in Bangla.";
+}
+
 export type SmsValues = Record<string, string | number | null | undefined>;
 
 /**

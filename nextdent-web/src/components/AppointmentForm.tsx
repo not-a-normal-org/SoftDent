@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState, useActionState } from "react";
 import { saveAppointment, type ApptFormState } from "@/lib/actions/appointments";
-import { toTimeInput, clock12 } from "@/lib/format";
+import { toDateInput, toTimeInput, clock12, fmtDate, fmtTime, fromDateInput } from "@/lib/format";
 import { STATUSES } from "@/lib/appointment-constants";
 import { clashSubject, findClashes, toMinutes, type Busy } from "@/lib/appointment-busy";
+import { countSegments, normalisePhone, renderTemplate } from "@/lib/sms-text";
+import type { SmsForForm } from "@/lib/appointment-sms";
 import PatientPicker from "@/components/PatientPicker";
 import Combo from "@/components/Combo";
 import DateInput from "@/components/DateInput";
@@ -31,10 +33,10 @@ const inputCls =
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export default function AppointmentForm({
-  appt, initialPatient, doctors, units, treatments, defaultDate, defaultUnit, defaultStart, initialBusy, schedule, reschedule = false,
+  appt, initialPatient, doctors, units, treatments, defaultDate, defaultUnit, defaultStart, initialBusy, sms, schedule, reschedule = false,
 }: {
   appt?: ApptLike;
-  initialPatient?: { id: number; name: string } | null;
+  initialPatient?: { id: number; name: string; phone: string | null } | null;
   doctors: { id: number; name: string }[];
   units: string[];
   treatments: string[];
@@ -43,12 +45,14 @@ export default function AppointmentForm({
   defaultStart?: string;
   /** what already holds a unit or a doctor on the date the form opens with */
   initialBusy: Busy[];
+  /** the texts to offer on saving, or null when Settings has them off */
+  sms: SmsForForm;
   /** opened to move the booking: the status is set to Rescheduled, which can still be changed */
   reschedule?: boolean;
   schedule?: { workingDays: number[]; slotMinutes: number; slots: string[] };
 }) {
   const [state, action, pending] = useActionState(saveAppointment, initial);
-  const [patient, setPatient] = useState<{ id: number; name: string } | null>(initialPatient ?? null);
+  const [patient, setPatient] = useState(initialPatient ?? null);
   // someone with no patient record: the booking keeps the name and phone itself
   const [guest, setGuest] = useState(!!appt && !initialPatient);
   const [guestName, setGuestName] = useState(appt?.guestName ?? "");
@@ -137,12 +141,25 @@ export default function AppointmentForm({
   const dow = date ? new Date(`${date}T00:00`).getDay() : -1;
   const closedDay = schedule && dow >= 0 && !schedule.workingDays.includes(dow);
 
+  // A text goes with a new booking, or with one whose time is being changed. The server
+  // builds it again from the saved booking; this is the same text, shown first.
+  const [status, setStatus] = useState(reschedule ? "RESCHEDULED" : appt?.status ?? "PENDING");
+  const [wantsSms, setWantsSms] = useState(true);
+  const [opened] = useState(() => new Date());
+  const when = fromDateInput(date, start);
+  const moved = editing && (date !== toDateInput(appt!.appointmentDate) || start !== toTimeInput(appt!.startsAt));
+  const template = editing ? (moved ? sms?.moved : null) : sms?.booked;
+  const smsOffered = !!template && !!when && !!start && when > opened && !["CANCELLED", "COMPLETED", "WAITLISTED"].includes(status);
+  const smsTo = normalisePhone(guest ? guestPhone : patient?.phone);
+  const smsBody = smsOffered ? renderTemplate(template, { ...sms!.clinic, name: guest ? guestName : patient?.name, date: fmtDate(when), time: fmtTime(when) }) : "";
+
   // the warning is about one slot; moving the booking elsewhere makes it out of date
   const slot = [date, start, end, unit, doctorId].join("|");
   const conflict = state.conflict?.slot === slot ? state.conflict : null;
 
+  // React resets the form after each attempt to save, which would tick the SMS box again
   return (
-    <form action={action} className="space-y-6">
+    <form action={action} onReset={(e) => e.preventDefault()} className="space-y-6">
       {editing && <input type="hidden" name="id" value={appt!.id} />}
       <input type="hidden" name="slot" value={slot} />
       <input type="hidden" name="acceptedConflicts" value={conflict?.with.map((c) => c.id).join(",") ?? ""} />
@@ -213,7 +230,7 @@ export default function AppointmentForm({
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Status</span>
             <Combo name="status"
               options={STATUSES.map((s) => ({ value: s.key, label: s.label }))}
-              defaultValue={reschedule ? "RESCHEDULED" : appt?.status ?? "PENDING"} aria-label="Status" className={inputCls} />
+              value={status} onChange={setStatus} aria-label="Status" className={inputCls} />
           </label>
 
           <label className="block">
@@ -250,6 +267,25 @@ export default function AppointmentForm({
           </label>
         </div>
       </section>
+
+      {smsOffered && (guest || patient) && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          {smsTo ? (
+            <>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-200">
+                <input type="checkbox" name="sendSms" value="1" checked={wantsSms} onChange={(e) => setWantsSms(e.target.checked)} className="h-4 w-4 accent-teal-600" />
+                {editing ? "Send an SMS with the new time" : "Send SMS confirmation"}
+              </label>
+              {wantsSms && (
+                <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800">
+                  <p className="bn break-words text-sm text-slate-900 dark:text-slate-100">{smsBody}</p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">To {smsTo} · {countSegments(smsBody).segments} SMS</p>
+                </div>
+              )}
+            </>
+          ) : <p className="text-sm text-slate-500 dark:text-slate-400">No SMS: there is no valid mobile number for this person.</p>}
+        </section>
+      )}
 
       {!conflict && now.length > 0 && (
         <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">

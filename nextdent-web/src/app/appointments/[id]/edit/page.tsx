@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getAppointment, getAppointmentEditorData, getBusy } from "@/lib/appointments";
+import { smsForForm } from "@/lib/appointment-sms";
 import { clinicToday } from "@/lib/date-range";
 import { toDateInput } from "@/lib/format";
 import AppointmentForm from "@/components/AppointmentForm";
@@ -12,7 +13,7 @@ export default async function EditAppointmentPage({ params, searchParams }: { pa
   const aid = Number.parseInt(id, 10);
   if (Number.isNaN(aid)) notFound();
 
-  const [appt, data] = await Promise.all([getAppointment(aid), getAppointmentEditorData()]);
+  const [appt, data, sms] = await Promise.all([getAppointment(aid), getAppointmentEditorData(), smsForForm()]);
   if (!appt) notFound();
   const date = toDateInput(appt.appointmentDate) || clinicToday();
   const busy = await getBusy(date);
@@ -26,7 +27,8 @@ export default async function EditAppointmentPage({ params, searchParams }: { pa
         reschedule={!!reschedule}
         defaultDate={date}
         initialBusy={busy}
-        initialPatient={appt.patient ? { id: appt.patient.id, name: appt.patient.fullName } : null}
+        sms={sms}
+        initialPatient={appt.patient ? { id: appt.patient.id, name: appt.patient.fullName, phone: appt.patient.primaryPhone } : null}
         doctors={data.doctors}
         units={data.units}
         treatments={data.treatments}
