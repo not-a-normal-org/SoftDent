@@ -30,7 +30,7 @@ const inputCls =
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export default function AppointmentForm({
-  appt, initialPatient, doctors, units, defaultDate, defaultUnit, defaultStart, initialBusy, schedule,
+  appt, initialPatient, doctors, units, defaultDate, defaultUnit, defaultStart, initialBusy, schedule, reschedule = false,
 }: {
   appt?: ApptLike;
   initialPatient?: { id: number; name: string } | null;
@@ -41,6 +41,8 @@ export default function AppointmentForm({
   defaultStart?: string;
   /** what already holds a unit or a doctor on the date the form opens with */
   initialBusy: Busy[];
+  /** opened to move the booking: the status is set to Rescheduled, which can still be changed */
+  reschedule?: boolean;
   schedule?: { workingDays: number[]; slotMinutes: number; slots: string[] };
 }) {
   const [state, action, pending] = useActionState(saveAppointment, initial);
@@ -50,7 +52,8 @@ export default function AppointmentForm({
   const [guestName, setGuestName] = useState(appt?.guestName ?? "");
   const [guestPhone, setGuestPhone] = useState(appt?.guestPhone ?? "");
   const [unit, setUnit] = useState(appt ? appt.allocatedUnit ?? "" : defaultUnit ?? units[0] ?? "");
-  const [doctorId, setDoctorId] = useState(String(appt ? appt.doctorId ?? "" : doctors[0]?.id ?? ""));
+  // blank on a new booking, so that nobody is booked under a doctor by default
+  const [doctorId, setDoctorId] = useState(String(appt?.doctorId ?? ""));
   // held in state because React clears uncontrolled fields after every submit, and a
   // warning or an error brings the user back to this form
   const [note, setNote] = useState(appt?.note ?? "");
@@ -123,7 +126,10 @@ export default function AppointmentForm({
     const tail = slots.length ? addMinutes(slots[slots.length - 1], schedule?.slotMinutes ?? 30) : "";
     const all = [...after, tail].filter(Boolean) as string[];
     if (end && !all.includes(end)) all.unshift(end);
-    return asOptions([...new Set(all)]);
+    return asOptions([...new Set(all)]).map((o) => {
+      const mins = toMinutes(o.value) - toMinutes(start);
+      return mins > 0 ? { ...o, hint: `${mins} min` } : o;
+    });
   })();
   const dow = date ? new Date(`${date}T00:00`).getDay() : -1;
   const closedDay = schedule && dow >= 0 && !schedule.workingDays.includes(dow);
@@ -181,11 +187,11 @@ export default function AppointmentForm({
           </div>
 
           <label className="block">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Doctor</span>
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Doctor {!editing && <span className="text-rose-500">*</span>}</span>
             <Combo name="doctorId"
               options={doctors.map((d) => ({ value: String(d.id), label: d.name }))}
               value={doctorId} onChange={setDoctorId}
-              placeholder="Choose a doctor…" emptyLabel="—" aria-label="Doctor" className={inputCls} />
+              required={!editing} placeholder="Choose a doctor…" emptyLabel="—" aria-label="Doctor" className={inputCls} />
           </label>
 
           <label className="block">
@@ -204,7 +210,7 @@ export default function AppointmentForm({
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Status</span>
             <Combo name="status"
               options={STATUSES.map((s) => ({ value: s.key, label: s.label }))}
-              defaultValue={appt?.status ?? "PENDING"} aria-label="Status" className={inputCls} />
+              defaultValue={reschedule ? "RESCHEDULED" : appt?.status ?? "PENDING"} aria-label="Status" className={inputCls} />
           </label>
 
           <label className="block">

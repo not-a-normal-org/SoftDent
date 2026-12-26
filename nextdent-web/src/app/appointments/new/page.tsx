@@ -24,7 +24,7 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
   // the slot clicked in the day view, or else the first one still free
   const unit = data.units.find((u) => u === sp.unit) ?? data.units[0];
   const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(sp.time ?? "") ? sp.time : firstFreeSlot(
-    data.schedule.slots, data.schedule.slotMinutes, { unit: unit ?? null, doctorId: data.doctors[0]?.id ?? null },
+    data.schedule.slots, data.schedule.slotMinutes, { unit: unit ?? null, doctorId: null },
     busy, date === today ? toMinutes(toTimeInput(new Date())) : 0,
   ) ?? undefined;
 

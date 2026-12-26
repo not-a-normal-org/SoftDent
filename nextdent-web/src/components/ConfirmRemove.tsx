@@ -7,7 +7,7 @@
 import { useRef, useState, useTransition } from "react";
 
 export default function ConfirmRemove({
-  title, children, confirmLabel = "Remove", onConfirm, onDone, buttonLabel, className,
+  title, children, confirmLabel = "Remove", onConfirm, onDone, buttonLabel, className, undoable = false,
 }: {
   /** the question, e.g. "Remove this procedure?" */
   title: string;
@@ -19,6 +19,8 @@ export default function ConfirmRemove({
   /** accessible name of the trigger, e.g. "Remove LCF on tooth 26" */
   buttonLabel: string;
   className?: string;
+  /** it can be put back in the app, so the warning is left out */
+  undoable?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +48,7 @@ export default function ConfirmRemove({
         <div className="p-5">
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
           {children && <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">{children}</div>}
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">This can&apos;t be undone from the app.</p>
+          {!undoable && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">This can&apos;t be undone from the app.</p>}
           {error && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>}
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" onClick={close} disabled={pending} autoFocus

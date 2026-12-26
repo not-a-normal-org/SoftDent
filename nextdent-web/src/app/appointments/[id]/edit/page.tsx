@@ -6,9 +6,9 @@ import { clinicToday } from "@/lib/date-range";
 import { toDateInput } from "@/lib/format";
 import AppointmentForm from "@/components/AppointmentForm";
 
-export default async function EditAppointmentPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditAppointmentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ reschedule?: string }> }) {
   await requireUser();
-  const { id } = await params;
+  const [{ id }, { reschedule }] = await Promise.all([params, searchParams]);
   const aid = Number.parseInt(id, 10);
   if (Number.isNaN(aid)) notFound();
 
@@ -20,9 +20,10 @@ export default async function EditAppointmentPage({ params }: { params: Promise<
   return (
     <div className="space-y-6">
       <Link href={`/appointments?date=${date}`} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400">← Appointments</Link>
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Edit appointment</h1>
+      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{reschedule ? "Reschedule appointment" : "Edit appointment"}</h1>
       <AppointmentForm
         appt={appt}
+        reschedule={!!reschedule}
         defaultDate={date}
         initialBusy={busy}
         initialPatient={appt.patient ? { id: appt.patient.id, name: appt.patient.fullName } : null}

@@ -2,9 +2,9 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { doctorList } from "./lookups";
-import { CLOSED_STATUSES, STATUSES, type StatusKey } from "./appointment-constants";
-import { toMinutes, type Busy } from "./appointment-busy";
-import { fromDateInput, toDateInput, toTimeInput } from "./format";
+import { CLOSED_STATUSES, PRESENT_STATUSES, STATUSES, type StatusKey } from "./appointment-constants";
+import { byUnitName, toMinutes, type Booking, type Busy } from "./appointment-busy";
+import { fmtTime, fromDateInput, toDateInput, toTimeInput } from "./format";
 import { rangeBounds, type DateRange } from "./date-range";
 import { patientSearchSql } from "./patients";
 import { sqlInstant } from "./sql";
@@ -30,10 +30,18 @@ const apptOrder = [{ startsAt: "asc" as const }, { id: "asc" as const }];
 
 export const APPT_PAGE_SIZE = 100;
 
+export type ApptFilter = { doctorId?: number | null; status?: StatusKey | null };
+const filterWhere = (f: ApptFilter): Prisma.AppointmentWhereInput => ({
+  ...(f.doctorId ? { doctorId: f.doctorId } : {}),
+  // no status, or one this app does not know, shows as Pending everywhere
+  ...(f.status === "PENDING" ? { OR: [{ status: null }, { status: { notIn: STATUSES.map((s) => s.key).filter((k) => k !== "PENDING") } }] }
+    : f.status ? { status: f.status } : {}),
+});
+
 /** Every appointment booked on the range's days, in calendar order, a page at a time. */
-export async function getAppointmentsInRange(range: DateRange, page = 1) {
+export async function getAppointmentsInRange(range: DateRange, page = 1, filter: ApptFilter = {}) {
   const { start, end } = rangeBounds(range);
-  const where = { appointmentDate: { gte: start, lt: end } };
+  const where = { appointmentDate: { gte: start, lt: end }, ...filterWhere(filter) };
   const total = await prisma.appointment.count({ where });
   const pages = Math.max(1, Math.ceil(total / APPT_PAGE_SIZE));
   const p = Math.min(Math.max(1, page), pages);
@@ -86,6 +94,7 @@ export type MissedRow = {
 function missedSql(now: Date): Prisma.Sql {
   const { start: today } = dayRange(now);
   return Prisma.sql`(a.status IS NULL OR a.status NOT IN (${Prisma.join(CLOSED_STATUSES)}))
+    AND NOT (a.status IS NOT NULL AND a.status IN (${Prisma.join(PRESENT_STATUSES)}) AND a."appointmentDate" >= ${sqlInstant(today)})
     AND (a."startsAt" < ${sqlInstant(now)} OR (a."startsAt" IS NULL AND a."appointmentDate" < ${sqlInstant(today)}))`;
 }
 
@@ -241,6 +250,55 @@ export async function getBusy(day: string): Promise<Busy[]> {
   });
 }
 
+/** Every booking on the range's days for the day and week views, with who entered it and who last changed it. */
+export async function getSchedule(range: DateRange, filter: ApptFilter = {}): Promise<(Booking & { day: string })[]> {
+  const { start, end } = rangeBounds(range);
+  const [rows, settings] = await Promise.all([
+    prisma.appointment.findMany({
+      where: { appointmentDate: { gte: start, lt: end }, ...filterWhere(filter) },
+      include: apptInclude, orderBy: [{ appointmentDate: "asc" }, ...apptOrder],
+    }),
+    prisma.clinicSetting.findFirst({ select: { slotMinutes: true } }),
+  ]);
+  const log = rows.length ? await prisma.auditLog.findMany({
+    where: { entity: "appointment", entityId: { in: rows.map((a) => String(a.id)) } },
+    select: { entityId: true, action: true, at: true, actor: { select: { username: true, person: { select: { fullName: true } } } } },
+    orderBy: { id: "asc" },
+  }) : [];
+  const entered = new Map<string, Booking["enteredBy"]>(), changed = new Map<string, Booking["changedBy"]>();
+  for (const l of log) {
+    const who = { name: l.actor?.person.fullName ?? l.actor?.username ?? "Someone since removed", at: l.at };
+    (l.action === "create" ? entered : changed).set(l.entityId!, who);
+  }
+  return rows.map((a) => {
+    const held = busyTime(a, settings?.slotMinutes ?? 30);
+    const timed = a.startsAt && toTimeInput(a.startsAt) !== "00:00";
+    return {
+      id: a.id, day: toDateInput(a.appointmentDate), name: a.patient?.fullName ?? a.guestName ?? "Unnamed",
+      patientId: a.patientId, phone: a.patient?.primaryPhone ?? a.guestPhone, unit: a.allocatedUnit, status: a.status, note: a.note,
+      doctorId: a.doctorId, doctorName: a.doctor?.person.fullName ?? null, start: held?.start ?? null, end: held?.end ?? null,
+      time: timed ? [fmtTime(a.startsAt), fmtTime(a.endsAt)].filter(Boolean).join(" – ") : null,
+      enteredBy: entered.get(String(a.id)) ?? null, changedBy: changed.get(String(a.id)) ?? null,
+    };
+  });
+}
+
+/** Bookings in a unit today or later that still need it. */
+export function upcomingInUnit(name: string) {
+  return prisma.appointment.count({
+    where: {
+      allocatedUnit: name, appointmentDate: { gte: dayRange(new Date()).start },
+      OR: [{ status: null }, { status: { notIn: CLOSED_STATUSES } }],
+    },
+  });
+}
+
+/** The units, for Settings. */
+export async function listUnits() {
+  const units = (await prisma.unit.findMany()).sort((a, b) => byUnitName(a.name, b.name));
+  return Promise.all(units.map(async (u) => ({ ...u, upcoming: await upcomingInUnit(u.name) })));
+}
+
 // generate "HH:MM" slot start times from open→close at slot-minute steps
 function buildSlots(open: string, close: string, minutes: number): string[] {
   const [oh, om] = open.split(":").map(Number);
@@ -254,13 +312,13 @@ function buildSlots(open: string, close: string, minutes: number): string[] {
 export async function getAppointmentEditorData() {
   const [doctors, units, settings] = await Promise.all([
     doctorList(),
-    prisma.unit.findMany({ orderBy: { name: "asc" } }),
+    prisma.unit.findMany(),
     prisma.clinicSetting.findFirst(),
   ]);
   const open = settings?.openTime ?? "15:00", close = settings?.closeTime ?? "19:00", slot = settings?.slotMinutes ?? 30;
   return {
     doctors,
-    units: units.map((u) => u.name),
+    units: units.map((u) => u.name).sort(byUnitName),
     schedule: { open, close, workingDays: settings?.workingDays ?? [6, 0, 1, 2, 3], slotMinutes: slot, slots: buildSlots(open, close, slot) },
   };
 }

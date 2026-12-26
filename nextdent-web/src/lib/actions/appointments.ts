@@ -5,14 +5,27 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { busyTime, getBusy } from "@/lib/appointments";
-import { clashSubject, findClashes, toHhmm } from "@/lib/appointment-busy";
+import { clashSubject, findClashes, toHhmm, type Clash } from "@/lib/appointment-busy";
+import { isStatus, statusMeta } from "@/lib/appointment-constants";
+import { isIsoDate } from "@/lib/date-range";
 import { clock12, fromDateInput, toDateInput } from "@/lib/format";
+
+/** What is already booked at that time, and with whom. */
+export type Conflict = { subject: string; with: { id: number; name: string; time: string; where: string }[] };
 
 export type ApptFormState = {
   error?: string;
   /** Not saved: the unit or the doctor is already taken. `slot` is the booking that was checked. */
-  conflict?: { slot: string; subject: string; with: { id: number; name: string; time: string; where: string }[] };
+  conflict?: Conflict & { slot: string };
 };
+
+const describe = (clashes: Clash[], unit: string | null): Conflict => ({
+  subject: clashSubject(clashes, unit, clashes.find((c) => c.sameDoctor)?.doctorName ?? null),
+  with: clashes.map((c) => ({
+    id: c.id, name: c.name, time: `${clock12(toHhmm(c.start))} – ${clock12(toHhmm(c.end))}`,
+    where: [c.unit, c.doctorName].filter(Boolean).join(", "),
+  })),
+});
 
 const str = (fd: FormData, k: string) => {
   const s = String(fd.get(k) ?? "").trim();
@@ -49,6 +62,8 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
   if (guest && !guestName) return { error: "Enter the person's name." };
   if (!guest && !patientId) return { error: "Select a patient." };
   if (!dateStr) return { error: "Pick a date." };
+  // an old booking may have none, and can still be edited
+  if (!id && !int(fd, "doctorId")) return { error: "Choose a doctor." };
 
   const startsAt = combine(dateStr, str(fd, "startTime"));
   const endsAt = combine(dateStr, str(fd, "endTime"));
@@ -99,16 +114,7 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
       // since the warning appeared is still raised.
       const accepted = new Set((str(fd, "acceptedConflicts") ?? "").split(",").map(Number));
       if (conflicts.some((c) => !accepted.has(c.id))) {
-        return {
-          conflict: {
-            slot: str(fd, "slot") ?? "",
-            subject: clashSubject(conflicts, unit, conflicts.find((c) => c.sameDoctor)?.doctorName ?? null),
-            with: conflicts.map((c) => ({
-              id: c.id, name: c.name, time: `${clock12(toHhmm(c.start))} – ${clock12(toHhmm(c.end))}`,
-              where: [c.unit, c.doctorName].filter(Boolean).join(", "),
-            })),
-          },
-        };
+        return { conflict: { slot: str(fd, "slot") ?? "", ...describe(conflicts, unit) } };
       }
     }
 
@@ -130,10 +136,65 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
   redirect(`/appointments?date=${dateStr}`);
 }
 
-// quick status change from the day view
-export async function setAppointmentStatus(id: number, status: string) {
+/** Changes a status. A cancelled booking has given up its time, so it comes back only through the form, which checks. */
+export async function changeStatus(id: number, status: string): Promise<{ error?: string }> {
   const user = await requireUser();
-  await prisma.appointment.update({ where: { id }, data: { status } });
-  await prisma.auditLog.create({ data: { actorId: user.id, entity: "appointment", entityId: String(id), action: "status" } });
+  if (!isStatus(status)) return { error: "Choose one of the statuses." };
+  try {
+    const { count } = await prisma.appointment.updateMany({
+      where: { id, OR: [{ status: null }, { status: { not: "CANCELLED" } }] }, data: { status },
+    });
+    if (count === 0) return { error: "This appointment was cancelled or removed. Reload the page." };
+    await prisma.auditLog.create({ data: { actorId: user.id, entity: "appointment", entityId: String(id), action: "status", diff: { status } } });
+  } catch (e) {
+    console.error("changeStatus failed", e);
+    return { error: "Could not save. Please try again." };
+  }
   revalidatePath("/appointments");
+  return {};
+}
+
+// the buttons in the lists
+export async function setAppointmentStatus(id: number, status: string) {
+  await changeStatus(id, status);
+}
+
+/** A booking dragged to another unit or time on the same day. It keeps its length and its doctor. */
+export async function moveAppointment(m: { id: number; date: string; unit: string; start: string; accepted: number[] }): Promise<{ error?: string; conflict?: Conflict }> {
+  const user = await requireUser();
+  if (!isIsoDate(m.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(m.start)) return { error: "That time is not valid." };
+  try {
+    const [a, unit, settings] = await Promise.all([
+      prisma.appointment.findUnique({ where: { id: m.id } }),
+      prisma.unit.findUnique({ where: { name: m.unit } }),
+      prisma.clinicSetting.findFirst({ select: { slotMinutes: true } }),
+    ]);
+    const was = a && busyTime(a, settings?.slotMinutes ?? 30);
+    if (!a || !was || toDateInput(a.appointmentDate) !== m.date || statusMeta(a.status).key === "COMPLETED")
+      return { error: "This appointment has changed since the page was opened. Reload the page." };
+    if (!unit) return { error: `${m.unit} is no longer in the list of units.` };
+
+    const startsAt = combine(m.date, m.start)!;
+    const endsAt = new Date(+startsAt + (was.end - was.start) * 60_000);
+    if (toDateInput(endsAt) !== m.date) return { error: "It would run past midnight." };
+    const time = busyTime({ startsAt, endsAt, status: a.status }, 5);
+    if (!time) return { error: "That time is not valid." };
+    // the same time in another unit cannot make a new clash for the doctor
+    const doctorId = time.start === was.start ? null : a.doctorId;
+    const clashes = findClashes({ id: a.id, unit: unit.name, doctorId, ...time }, await getBusy(m.date));
+    if (clashes.some((c) => !m.accepted.includes(c.id))) return { conflict: describe(clashes, unit.name) };
+
+    await prisma.appointment.update({ where: { id: a.id }, data: { allocatedUnit: unit.name, startsAt, endsAt } });
+    await prisma.auditLog.create({
+      data: {
+        actorId: user.id, entity: "appointment", entityId: String(a.id), action: "move",
+        diff: { from: { unit: a.allocatedUnit, start: toHhmm(was.start) }, to: { unit: unit.name, start: m.start } },
+      },
+    });
+  } catch (e) {
+    console.error("moveAppointment failed", e);
+    return { error: "Could not move it. Please try again." };
+  }
+  revalidatePath("/appointments");
+  return {};
 }

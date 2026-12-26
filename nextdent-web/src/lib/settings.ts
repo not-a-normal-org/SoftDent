@@ -7,7 +7,6 @@ export const LOOKUP_TABLES = {
   occupations: { table: "Occupation", col: "name", label: "Occupations" },
   relations: { table: "Relation", col: "name", label: "Emergency relations" },
   connectionRelations: { table: "ConnectionRelation", col: "name", label: "Family connections" },
-  units: { table: "Unit", col: "name", label: "Chairs / units" },
   caseTypes: { table: "CaseType", col: "name", label: "Treatment case types" },
   labShades: { table: "LabShade", col: "code", label: "Lab shades" },
   salaryTypes: { table: "SalaryType", col: "name", label: "Salary types" },

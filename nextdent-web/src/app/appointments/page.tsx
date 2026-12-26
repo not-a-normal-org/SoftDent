@@ -1,20 +1,22 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import {
-  getAppointmentsInRange, getUpcoming, listMissed, countMissed, listDoctorOptions, getAppointmentEditorData, busyTime, type MissedRow,
+  getAppointmentsInRange, getSchedule, getUpcoming, listMissed, countMissed, listDoctorOptions, getAppointmentEditorData, type MissedRow,
 } from "@/lib/appointments";
 import { setAppointmentStatus } from "@/lib/actions/appointments";
-import { toDateInput, fmtDate, fmtTime, fromDateInput } from "@/lib/format";
-import { statusMeta } from "@/lib/appointment-constants";
-import { clinicToday, parseRange, rangeDates, rangeLabel, rangeQuery, weekday } from "@/lib/date-range";
-import DayGrid from "@/components/DayGrid";
+import { toDateInput, toTimeInput, fmtDate, fmtTime, fromDateInput } from "@/lib/format";
+import { freeSlots, slotRows, toMinutes } from "@/lib/appointment-busy";
+import { isStatus, statusMeta, type StatusKey } from "@/lib/appointment-constants";
+import { addDays, clinicToday, parseRange, rangeDates, rangeLabel, rangeQuery, weekday } from "@/lib/date-range";
 import DateRangePicker from "@/components/DateRangePicker";
 import GuestBadge from "@/components/GuestBadge";
 import MissedAppointments from "@/components/MissedAppointments";
 import Pager from "@/components/Pager";
+import Schedule from "@/components/Schedule";
+import { DayNav, ScheduleFilters } from "@/components/ScheduleBar";
 
 type Appt = Awaited<ReturnType<typeof getAppointmentsInRange>>["rows"][number];
-type Params = { from?: string; to?: string; date?: string; page?: string };
+type Params = { from?: string; to?: string; date?: string; page?: string; view?: string; doctor?: string; status?: string; appt?: string };
 
 // Cards in the missed grid. The busiest day on record has 10 missed, so a single day
 // always shows in full; a longer range shows the latest and hands the rest to the dialog.
@@ -57,7 +59,7 @@ function ApptRow({ appt, showDate = false, quick = false }: { appt: Appt; showDa
         </div>
       </div>
       <StatusBadge status={appt.status} />
-      {quick && (
+      {quick && appt.status !== "CANCELLED" && (
         <div className="flex items-center gap-1">
           <form action={setAppointmentStatus.bind(null, appt.id, "CONFIRMED")}><button className={quickBtn.confirm}>Confirm</button></form>
           <form action={setAppointmentStatus.bind(null, appt.id, "COMPLETED")}><button className={quickBtn.done}>Done</button></form>
@@ -127,31 +129,172 @@ function Panel({ title, sub, count, empty, children, footer }: {
 
 const dayTitle = (day: string) => `${weekday(day)}, ${fmtDate(fromDateInput(day))}`;
 
+type View = "day" | "week" | "list";
+type Filter = { doctorId: number | null; status: StatusKey | null };
+
+const LONG_DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const longDay = (day: string) => LONG_DAY.format(new Date(`${day}T00:00:00Z`)); // the day is already the clinic's
+/** The clinic's week, which starts on Saturday. */
+const weekOf = (day: string) => {
+  const from = addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 1) % 7));
+  return { from, to: addDays(from, 6) };
+};
+
 export default async function AppointmentsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireUser();
   const sp = await searchParams;
   const today = clinicToday();
   const range = parseRange(sp, today);
+  // a range of days, as old links and bookmarks carry, only makes sense as a list
+  const view: View = sp.view === "week" || sp.view === "list" ? sp.view : range.from !== range.to ? "list" : "day";
+  const day = view === "week" && range.from <= today && today <= range.to ? today : range.from;
+
+  const [doctors, missedAll] = await Promise.all([listDoctorOptions(), countMissed()]);
+  const filter: Filter = {
+    doctorId: doctors.find((d) => d.id === Number(sp.doctor))?.id ?? null,
+    status: sp.status && isStatus(sp.status) ? sp.status : null,
+  };
+
+  const viewHref = (v: View) => {
+    const u = new URLSearchParams();
+    if (v !== "day") u.set("view", v);
+    if (day !== today) u.set("date", day);
+    if (filter.doctorId) u.set("doctor", String(filter.doctorId));
+    if (filter.status) u.set("status", filter.status);
+    return u.size ? `/appointments?${u}` : "/appointments";
+  };
+
+  return (
+    // wider than other pages, so four units and the details fit side by side
+    <div className="space-y-4 lg:mx-[calc(50%-min(46rem,50vw-1.5rem))]">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Appointment schedule</h1>
+          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
+            {view === "day" ? longDay(day) : view === "week" ? `Week of ${rangeDates(weekOf(day))}` : rangeLabel(range, today)}
+            {view === "day" && day === today ? " · Today" : ""}
+          </p>
+        </div>
+        {view !== "list" && <DayNav date={day} today={today} step={view === "week" ? 7 : 1} />}
+      </div>
+
+      {view === "day" && <DayView day={day} today={today} filter={filter} appt={Number(sp.appt) || null}
+        toolbar={<Toolbar view={view} href={viewHref} day={day} today={today} doctors={doctors} filter={filter} missed={missedAll} />} />}
+      {view !== "day" && <Toolbar view={view} href={viewHref} day={day} today={today} doctors={doctors} filter={filter} missed={missedAll} />}
+      {view === "week" && <WeekView day={day} today={today} filter={filter} />}
+      {view === "list" && <ListView sp={sp} range={range} today={today} filter={filter} doctors={doctors} missedAll={missedAll} />}
+    </div>
+  );
+}
+
+function Toolbar({ view, href, day, today, doctors, filter, missed }: {
+  view: View; href: (v: View) => string; day: string; today: string; doctors: { id: number; name: string }[]; filter: Filter; missed: number;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <nav aria-label="View" className="flex gap-1.5">
+        {(["day", "week", "list"] as const).map((v) => (
+          <Link key={v} href={href(v)} aria-current={v === view ? "page" : undefined}
+            className={`rounded-lg px-4 py-2 text-sm font-medium ${v === view ? "bg-blue-700 text-white" : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"}`}>
+            {v === "day" ? "Day" : v === "week" ? "Week" : "List"}
+          </Link>
+        ))}
+      </nav>
+      <ScheduleFilters doctors={doctors} doctor={filter.doctorId} status={filter.status} />
+      <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        {/* the list view has its own */}
+        {view !== "list" && missed > 0 && <MissedAppointments doctors={doctors} today={today} label={`Missed (${missed.toLocaleString()})`} />}
+        <Link href={`/appointments/new?date=${day}`} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-blue-800">+ New appointment</Link>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ n, label, tone }: { n: number; label: string; tone: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <span aria-hidden className={`h-10 w-1.5 shrink-0 rounded-full ${tone}`} />
+      <div>
+        <div className="text-2xl font-semibold leading-7 tabular-nums text-slate-900 dark:text-slate-100">{n}</div>
+        <div className="text-xs text-slate-600 dark:text-slate-300">{label}</div>
+      </div>
+    </div>
+  );
+}
+
+async function DayView({ day, today, filter, appt, toolbar }: { day: string; today: string; filter: Filter; appt: number | null; toolbar: React.ReactNode }) {
+  const [bookings, { units, schedule }] = await Promise.all([getSchedule({ from: day, to: day }), getAppointmentEditorData()]);
+  const now = day < today ? 24 * 60 : day > today ? 0 : toMinutes(toTimeInput(new Date()));
+  const live = bookings.filter((b) => statusMeta(b.status).key !== "CANCELLED");
+  const step = Math.max(5, schedule.slotMinutes), open = toMinutes(schedule.open), close = toMinutes(schedule.close);
+  const timed = bookings.flatMap((b) => (b.start !== null && b.end !== null ? [{ unit: b.unit, start: b.start, end: b.end }] : []));
+  const rows = slotRows(open, close, step, timed);
+  const free = units.reduce((n, u) => n + freeSlots(rows, step, open, close, now, timed.filter((b) => b.unit === u)).length, 0);
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat n={live.length} label="Appointments" tone="bg-blue-600" />
+        <Stat n={units.length} label="Dental units" tone="bg-teal-600" />
+        <Stat n={new Set(live.flatMap((b) => b.doctorId ?? [])).size} label="Doctors with bookings" tone="bg-violet-700" />
+        <Stat n={free} label={day === today ? "Available slots left" : "Available slots"} tone="bg-green-600" />
+      </div>
+      {toolbar}
+      {/* keyed by day, so nothing selected or being asked carries over to another date */}
+      <Schedule key={`${day}-${appt}`} date={day} bookings={bookings} units={units} open={schedule.open} close={schedule.close} slotMinutes={schedule.slotMinutes}
+        now={now} doctorId={filter.doctorId} status={filter.status} selectedId={appt} />
+    </>
+  );
+}
+
+async function WeekView({ day, today, filter }: { day: string; today: string; filter: Filter }) {
+  const week = weekOf(day);
+  const bookings = await getSchedule(week, filter);
+  const href = (d: string, appt?: number) => `/appointments?${new URLSearchParams({ date: d, ...(appt ? { appt: String(appt) } : {}) })}`;
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="grid min-w-[70rem] grid-cols-7 divide-x divide-slate-200 dark:divide-slate-800">
+        {Array.from({ length: 7 }, (_, i) => addDays(week.from, i)).map((d) => {
+          const list = bookings.filter((b) => b.day === d);
+          return (
+            <section key={d} aria-label={dayTitle(d)} className="flex min-h-72 flex-col">
+              <Link href={href(d)} className={`block border-b border-slate-200 px-2 py-2.5 text-center text-sm font-semibold hover:underline dark:border-slate-800 ${d === today ? "bg-blue-800 text-white" : "bg-slate-50 text-slate-800 dark:bg-slate-800 dark:text-slate-100"}`}>
+                {dayTitle(d).replace(/ \d{4}$/, "")}
+              </Link>
+              <div className="flex-1 space-y-1.5 p-1.5">
+                {list.map((b) => {
+                  const m = statusMeta(b.status);
+                  return (
+                    <Link key={b.id} href={href(d, b.id)} prefetch={false} title={m.label}
+                      className={`block rounded-md border px-2 py-1.5 text-xs leading-[1.1rem] hover:ring-2 hover:ring-blue-600 ${m.card} ${m.key === "CANCELLED" ? "opacity-60" : ""}`}>
+                      <span className="flex items-center gap-1.5 font-medium tabular-nums text-slate-700 dark:text-slate-200"><span className={`h-2 w-2 shrink-0 rounded-full ${m.dot}`} />{b.time?.split(" – ")[0] ?? "No time"}</span>
+                      <span className={`block truncate font-semibold text-slate-900 dark:text-slate-50 ${m.key === "CANCELLED" ? "line-through" : ""}`}>{b.name}</span>
+                      <span className="block truncate text-slate-600 dark:text-slate-300">{[b.unit, b.doctorName].filter(Boolean).join(" · ")}</span>
+                      <span className="sr-only">{m.label}</span>
+                    </Link>
+                  );
+                })}
+                <Link href={`/appointments/new?date=${d}`} prefetch={false} aria-label={`Book on ${dayTitle(d)}`}
+                  className="block rounded-md border border-dashed border-slate-300 py-1.5 text-center text-xs text-slate-500 hover:border-blue-500 hover:text-blue-700 dark:border-slate-700 dark:text-slate-400 dark:hover:text-blue-300">+ Book</Link>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+async function ListView({ sp, range, today, filter, doctors, missedAll }: {
+  sp: Params; range: ReturnType<typeof parseRange>; today: string; filter: Filter; doctors: { id: number; name: string }[]; missedAll: number;
+}) {
   const single = range.from === range.to;
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
-
-  const [list, missed, missedAll, upcoming, doctors, setup] = await Promise.all([
-    getAppointmentsInRange(range, page),
+  const [list, missed, upcoming] = await Promise.all([
+    getAppointmentsInRange(range, page, filter),
     // a day reads in clock order, like the list above it; a range newest first, like the dialog
     listMissed({ range, sort: "date", dir: single ? "asc" : "desc", pageSize: MISSED_GRID }),
-    countMissed(),
     getUpcoming(),
-    listDoctorOptions(),
-    single ? getAppointmentEditorData() : null,
   ]);
-  const onGrid = setup ? list.rows.flatMap((a) => {
-    const time = busyTime(a, setup.schedule.slotMinutes);
-    return time ? [{
-      id: a.id, name: a.patient?.fullName ?? a.guestName ?? "Unnamed", unit: a.allocatedUnit, status: a.status,
-      doctorId: a.doctorId, doctorName: a.doctor?.person.fullName ?? null, ...time,
-    }] : [];
-  }) : [];
-  const offGrid = setup ? list.rows.length - onGrid.length : 0;
 
   // a range's appointments, under a heading per day
   const byDay = new Map<string, Appt[]>();
@@ -165,40 +308,23 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
   const title = single ? dayTitle(range.from) : label;
   // a preset name ("Last 7 days") gets its dates alongside; a plain date is its own subtitle
   const sub = single ? (range.from === today ? "Today" : undefined) : label === rangeDates(range) ? undefined : rangeDates(range);
-  // book onto the day being looked at — or today, when today is inside the range
-  const bookDate = !single && range.from <= today && today <= range.to ? today : range.from;
   const pageHref = (n: number) => {
-    const u = new URLSearchParams(rangeQuery(range, today));
+    const u = new URLSearchParams({ view: "list", ...rangeQuery(range, today) });
+    if (filter.doctorId) u.set("doctor", String(filter.doctorId));
+    if (filter.status) u.set("status", filter.status);
     if (n > 1) u.set("page", String(n));
-    const s = u.toString();
-    return s ? `/appointments?${s}` : "/appointments";
+    return `/appointments?${u}`;
   };
 
   return (
-    <div className="space-y-6">
+    <>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Appointments</h1>
-          <Link href={`/appointments/new?date=${bookDate}`} className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-teal-700">+ New appointment</Link>
-        </div>
-        <div className="mt-4"><DateRangePicker value={range} today={today} label="Appointment dates" /></div>
+        <DateRangePicker value={range} today={today} label="Appointment dates" />
       </section>
-
-      {setup && setup.units.length > 0 && (
-        <section aria-labelledby="units-heading" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
-            <h2 id="units-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Units <span className="font-normal text-slate-400 dark:text-slate-500">· {dayTitle(range.from)}</span></h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Click an empty slot to book it.{offGrid > 0 && ` Cancelled or no time, so only in the list: ${offGrid}.`}
-            </p>
-          </div>
-          <DayGrid date={range.from} bookings={onGrid} units={setup.units} open={setup.schedule.open} close={setup.schedule.close} slotMinutes={setup.schedule.slotMinutes} />
-        </section>
-      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
-          <Panel title={title} sub={sub} count={list.total} empty={single ? "No appointments this day." : "No appointments in these dates."}
+          <Panel title={title} sub={sub} count={list.total} empty={`No appointments ${single ? "this day" : "in these dates"}${filter.doctorId || filter.status ? " match the filters" : ""}.`}
             footer={list.pages > 1 && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-2.5 dark:border-slate-800">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Page {list.page} of {list.pages}</span>
@@ -256,6 +382,6 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
           </Panel>
         </div>
       </div>
-    </div>
+    </>
   );
 }
