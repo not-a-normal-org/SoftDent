@@ -29,6 +29,7 @@ export default async function EditAppointmentPage({ params, searchParams }: { pa
         initialPatient={appt.patient ? { id: appt.patient.id, name: appt.patient.fullName } : null}
         doctors={data.doctors}
         units={data.units}
+        treatments={data.treatments}
         schedule={data.schedule}
       />
     </div>

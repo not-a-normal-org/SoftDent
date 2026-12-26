@@ -275,7 +275,7 @@ export async function getSchedule(range: DateRange, filter: ApptFilter = {}): Pr
     const timed = a.startsAt && toTimeInput(a.startsAt) !== "00:00";
     return {
       id: a.id, day: toDateInput(a.appointmentDate), name: a.patient?.fullName ?? a.guestName ?? "Unnamed",
-      patientId: a.patientId, phone: a.patient?.primaryPhone ?? a.guestPhone, unit: a.allocatedUnit, status: a.status, note: a.note,
+      patientId: a.patientId, phone: a.patient?.primaryPhone ?? a.guestPhone, unit: a.allocatedUnit, status: a.status, treatment: a.treatment, note: a.note,
       doctorId: a.doctorId, doctorName: a.doctor?.person.fullName ?? null, start: held?.start ?? null, end: held?.end ?? null,
       time: timed ? [fmtTime(a.startsAt), fmtTime(a.endsAt)].filter(Boolean).join(" – ") : null,
       enteredBy: entered.get(String(a.id)) ?? null, changedBy: changed.get(String(a.id)) ?? null,
@@ -310,15 +310,17 @@ function buildSlots(open: string, close: string, minutes: number): string[] {
 }
 
 export async function getAppointmentEditorData() {
-  const [doctors, units, settings] = await Promise.all([
+  const [doctors, units, settings, treatments] = await Promise.all([
     doctorList(),
     prisma.unit.findMany(),
     prisma.clinicSetting.findFirst(),
+    prisma.treatment.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
   ]);
   const open = settings?.openTime ?? "15:00", close = settings?.closeTime ?? "19:00", slot = settings?.slotMinutes ?? 30;
   return {
     doctors,
     units: units.map((u) => u.name).sort(byUnitName),
+    treatments: treatments.map((t) => t.name),
     schedule: { open, close, workingDays: settings?.workingDays ?? [6, 0, 1, 2, 3], slotMinutes: slot, slots: buildSlots(open, close, slot) },
   };
 }

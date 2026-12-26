@@ -16,6 +16,7 @@ type ApptLike = {
   guestPhone: string | null;
   doctorId: number | null;
   allocatedUnit: string | null;
+  treatment: string | null;
   appointmentDate: Date | string | null;
   startsAt: Date | string | null;
   endsAt: Date | string | null;
@@ -30,12 +31,13 @@ const inputCls =
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export default function AppointmentForm({
-  appt, initialPatient, doctors, units, defaultDate, defaultUnit, defaultStart, initialBusy, schedule, reschedule = false,
+  appt, initialPatient, doctors, units, treatments, defaultDate, defaultUnit, defaultStart, initialBusy, schedule, reschedule = false,
 }: {
   appt?: ApptLike;
   initialPatient?: { id: number; name: string } | null;
   doctors: { id: number; name: string }[];
   units: string[];
+  treatments: string[];
   defaultDate: string;
   defaultUnit?: string;
   defaultStart?: string;
@@ -54,6 +56,7 @@ export default function AppointmentForm({
   const [unit, setUnit] = useState(appt ? appt.allocatedUnit ?? "" : defaultUnit ?? units[0] ?? "");
   // blank on a new booking, so that nobody is booked under a doctor by default
   const [doctorId, setDoctorId] = useState(String(appt?.doctorId ?? ""));
+  const [treatment, setTreatment] = useState(appt?.treatment ?? "");
   // held in state because React clears uncontrolled fields after every submit, and a
   // warning or an error brings the user back to this form
   const [note, setNote] = useState(appt?.note ?? "");
@@ -233,6 +236,12 @@ export default function AppointmentForm({
             ) : (
               <input type="time" name="endTime" value={end} onChange={(e) => setEndOverride(e.target.value)} className={inputCls} />
             )}
+          </label>
+
+          <label className="block sm:col-span-2">
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Treatment</span>
+            <Combo name="treatment" options={treatments} value={treatment} onChange={setTreatment} allowCustom
+              placeholder="Choose, or type your own (optional)" emptyLabel="—" aria-label="Treatment" className={inputCls} />
           </label>
 
           <label className="block sm:col-span-2">

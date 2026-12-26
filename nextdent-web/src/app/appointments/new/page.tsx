@@ -35,6 +35,7 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
       <AppointmentForm
         doctors={data.doctors}
         units={data.units}
+        treatments={data.treatments}
         schedule={data.schedule}
         defaultDate={date}
         defaultUnit={unit}

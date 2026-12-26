@@ -54,6 +54,7 @@ export type Booking = Omit<Busy, "start" | "end"> & {
   /** null for someone booked without a patient record */
   patientId: number | null;
   phone: string | null;
+  treatment: string | null;
   note: string | null;
   /** the booked time in words, for a cancelled one, which no longer holds it */
   time: string | null;

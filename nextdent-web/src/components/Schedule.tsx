@@ -8,7 +8,7 @@ import { LEGEND, STATUSES, statusMeta } from "@/lib/appointment-constants";
 import { findClashes, freeSlots, slotRows, toHhmm, toMinutes, type Booking } from "@/lib/appointment-busy";
 import GuestBadge from "@/components/GuestBadge";
 
-const ROW = 64; // px per slot
+const ROW = 78; // px per slot: room for four lines
 const NO_UNIT = "No unit";
 const HOLD_MS = 350; // a finger rests this long before a card lifts, so the page still scrolls
 const HEADERS = ["bg-blue-800", "bg-teal-700", "bg-violet-800", "bg-green-700", "bg-sky-800", "bg-rose-800"];
@@ -203,19 +203,20 @@ export default function Schedule({ date, bookings, units, open, close, slotMinut
                           onPointerDown={(e) => onPointerDown(e, b)}
                           onContextMenu={(e) => { if (drag) e.preventDefault(); }}
                           onClick={() => { if (!dragged.current) setSelected(b.id); }}
-                          title={[span(b.start, b.end), b.name, b.doctorName, m.label].filter(Boolean).join("\n")}
+                          title={[span(b.start, b.end), b.name, b.doctorName, b.treatment, m.label].filter(Boolean).join("\n")}
                           style={{
                             top: top(b.start) + 2, height: Math.max(22, ((b.end - b.start) / step) * ROW - 4),
                             left: `calc(${(lane / lanes) * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)`,
                           }}
                           className={`absolute z-10 select-none overflow-hidden rounded-md bg-white text-left shadow-sm transition-opacity [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:bg-slate-900 ${m.key === "COMPLETED" ? "" : "cursor-grab"} ${b.id === selected ? "ring-2 ring-blue-600 dark:ring-blue-400" : ""} ${drag?.b.id === b.id ? "pointer-events-none opacity-40" : matches(b) ? "" : "opacity-30"}`}>
                           {/* the status colours are see-through in dark mode, hence the solid layer under them */}
-                          <span className={`block h-full rounded-md border px-2 py-0.5 text-xs leading-[1.15rem] ${m.card}`}>
+                          <span className={`block h-full rounded-md border px-2 py-0.5 text-xs leading-[1.0625rem] ${m.card}`}>
                             <span className="flex items-start justify-between gap-1">
                               <span className="min-w-0 truncate font-semibold text-slate-900 dark:text-slate-50">{b.name}</span>
                               {lanes === 1 && <span className={`shrink-0 rounded-full px-1.5 text-[10px] font-medium leading-4 text-white ${m.dot}`}>{m.short}</span>}
                             </span>
                             <span className="block truncate text-slate-700 dark:text-slate-200">{b.doctorName ?? "No doctor"}</span>
+                            {b.treatment && <span className="block truncate text-slate-700 dark:text-slate-200">{b.treatment}</span>}
                             <span className="block truncate tabular-nums text-slate-700 dark:text-slate-200">{span(b.start, b.end)}</span>
                           </span>
                         </button>
@@ -335,6 +336,7 @@ function Details({ b, onClose }: { b: Booking; onClose: () => void }) {
           <Line label="Time">{isTimed(b) ? span(b.start, b.end) : b.time ?? "No time set"}</Line>
           <Line label="Unit">{b.unit ?? "None"}</Line>
           <Line label="Doctor">{b.doctorName ?? "None"}</Line>
+          <Line label="Treatment">{b.treatment ?? "Not entered"}</Line>
           {isTimed(b) && <Line label="Duration">{b.end - b.start} min</Line>}
           <Line label="Entered by">
             {b.enteredBy ? <>{b.enteredBy.name}<span className="block text-xs font-normal text-slate-500 dark:text-slate-400">{fmtDateTime(b.enteredBy.at)}</span></> : "Not recorded"}

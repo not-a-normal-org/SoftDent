@@ -254,6 +254,8 @@ model Appointment {
   guestName       String?
   guestPhone      String?
   allocatedUnit   String?
+  /// What they are coming for: from the treatment list, or typed
+  treatment       String?
   statusCode      Int? // legacy AppointmentStatusID — meaning TBD (data-model §7)
   status          String?
   appointmentDate DateTime?

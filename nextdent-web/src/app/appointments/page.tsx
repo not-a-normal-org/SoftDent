@@ -55,7 +55,7 @@ function ApptRow({ appt, showDate = false, quick = false }: { appt: Appt; showDa
           </span>
         )}
         <div className="text-xs text-slate-500 dark:text-slate-400">
-          {appt.allocatedUnit ?? "—"}{appt.doctor ? ` · ${appt.doctor.person.fullName}` : ""}{appt.note ? ` · ${appt.note}` : ""}
+          {appt.allocatedUnit ?? "—"}{appt.doctor ? ` · ${appt.doctor.person.fullName}` : ""}{appt.treatment ? ` · ${appt.treatment}` : ""}{appt.note ? ` · ${appt.note}` : ""}
         </div>
       </div>
       <StatusBadge status={appt.status} />
@@ -269,6 +269,7 @@ async function WeekView({ day, today, filter }: { day: string; today: string; fi
                       <span className="flex items-center gap-1.5 font-medium tabular-nums text-slate-700 dark:text-slate-200"><span className={`h-2 w-2 shrink-0 rounded-full ${m.dot}`} />{b.time?.split(" – ")[0] ?? "No time"}</span>
                       <span className={`block truncate font-semibold text-slate-900 dark:text-slate-50 ${m.key === "CANCELLED" ? "line-through" : ""}`}>{b.name}</span>
                       <span className="block truncate text-slate-600 dark:text-slate-300">{[b.unit, b.doctorName].filter(Boolean).join(" · ")}</span>
+                      {b.treatment && <span className="block truncate text-slate-600 dark:text-slate-300">{b.treatment}</span>}
                       <span className="sr-only">{m.label}</span>
                     </Link>
                   );

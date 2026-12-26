@@ -83,6 +83,7 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
     appointmentDate: combine(dateStr, null),
     startsAt,
     endsAt,
+    treatment: str(fd, "treatment")?.slice(0, 120) ?? null,
     status: str(fd, "status") ?? "PENDING",
     note: str(fd, "note"),
   };
