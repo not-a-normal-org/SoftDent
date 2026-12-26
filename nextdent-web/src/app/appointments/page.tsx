@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import {
-  getAppointmentsInRange, getUpcoming, listMissed, countMissed, listDoctorOptions, type MissedRow,
+  getAppointmentsInRange, getUpcoming, listMissed, countMissed, listDoctorOptions, getAppointmentEditorData, busyTime, type MissedRow,
 } from "@/lib/appointments";
 import { setAppointmentStatus } from "@/lib/actions/appointments";
 import { toDateInput, fmtDate, fmtTime, fromDateInput } from "@/lib/format";
 import { statusMeta } from "@/lib/appointment-constants";
 import { clinicToday, parseRange, rangeDates, rangeLabel, rangeQuery, weekday } from "@/lib/date-range";
+import DayGrid from "@/components/DayGrid";
 import DateRangePicker from "@/components/DateRangePicker";
 import GuestBadge from "@/components/GuestBadge";
 import MissedAppointments from "@/components/MissedAppointments";
@@ -134,14 +135,23 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
   const single = range.from === range.to;
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
 
-  const [list, missed, missedAll, upcoming, doctors] = await Promise.all([
+  const [list, missed, missedAll, upcoming, doctors, setup] = await Promise.all([
     getAppointmentsInRange(range, page),
     // a day reads in clock order, like the list above it; a range newest first, like the dialog
     listMissed({ range, sort: "date", dir: single ? "asc" : "desc", pageSize: MISSED_GRID }),
     countMissed(),
     getUpcoming(),
     listDoctorOptions(),
+    single ? getAppointmentEditorData() : null,
   ]);
+  const onGrid = setup ? list.rows.flatMap((a) => {
+    const time = busyTime(a, setup.schedule.slotMinutes);
+    return time ? [{
+      id: a.id, name: a.patient?.fullName ?? a.guestName ?? "Unnamed", unit: a.allocatedUnit, status: a.status,
+      doctorId: a.doctorId, doctorName: a.doctor?.person.fullName ?? null, ...time,
+    }] : [];
+  }) : [];
+  const offGrid = setup ? list.rows.length - onGrid.length : 0;
 
   // a range's appointments, under a heading per day
   const byDay = new Map<string, Appt[]>();
@@ -173,6 +183,18 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
         </div>
         <div className="mt-4"><DateRangePicker value={range} today={today} label="Appointment dates" /></div>
       </section>
+
+      {setup && setup.units.length > 0 && (
+        <section aria-labelledby="units-heading" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
+            <h2 id="units-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Units <span className="font-normal text-slate-400 dark:text-slate-500">· {dayTitle(range.from)}</span></h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Click an empty slot to book it.{offGrid > 0 && ` Cancelled or no time, so only in the list: ${offGrid}.`}
+            </p>
+          </div>
+          <DayGrid date={range.from} bookings={onGrid} units={setup.units} open={setup.schedule.open} close={setup.schedule.close} slotMinutes={setup.schedule.slotMinutes} />
+        </section>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">

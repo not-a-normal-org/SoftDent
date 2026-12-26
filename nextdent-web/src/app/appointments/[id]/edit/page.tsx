@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { getAppointment, getAppointmentEditorData } from "@/lib/appointments";
+import { getAppointment, getAppointmentEditorData, getBusy } from "@/lib/appointments";
+import { clinicToday } from "@/lib/date-range";
+import { toDateInput } from "@/lib/format";
 import AppointmentForm from "@/components/AppointmentForm";
 
 export default async function EditAppointmentPage({ params }: { params: Promise<{ id: string }> }) {
@@ -12,13 +14,17 @@ export default async function EditAppointmentPage({ params }: { params: Promise<
 
   const [appt, data] = await Promise.all([getAppointment(aid), getAppointmentEditorData()]);
   if (!appt) notFound();
+  const date = toDateInput(appt.appointmentDate) || clinicToday();
+  const busy = await getBusy(date);
 
   return (
     <div className="space-y-6">
-      <Link href="/appointments" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400">← Appointments</Link>
+      <Link href={`/appointments?date=${date}`} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400">← Appointments</Link>
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Edit appointment</h1>
       <AppointmentForm
         appt={appt}
+        defaultDate={date}
+        initialBusy={busy}
         initialPatient={appt.patient ? { id: appt.patient.id, name: appt.patient.fullName } : null}
         doctors={data.doctors}
         units={data.units}

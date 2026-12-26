@@ -4,13 +4,14 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
-import { findUnitConflicts } from "@/lib/appointments";
-import { fmtTime, fromDateInput } from "@/lib/format";
+import { busyTime, getBusy } from "@/lib/appointments";
+import { clashSubject, findClashes, toHhmm } from "@/lib/appointment-busy";
+import { clock12, fromDateInput, toDateInput } from "@/lib/format";
 
 export type ApptFormState = {
   error?: string;
-  /** Not saved: the unit is already taken. `slot` is the booking that was checked. */
-  conflict?: { slot: string; unit: string; with: { id: number; name: string; time: string }[] };
+  /** Not saved: the unit or the doctor is already taken. `slot` is the booking that was checked. */
+  conflict?: { slot: string; subject: string; with: { id: number; name: string; time: string; where: string }[] };
 };
 
 const str = (fd: FormData, k: string) => {
@@ -80,16 +81,20 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
     const before = id
       ? await prisma.appointment.findUnique({
           where: { id },
-          select: { patientId: true, allocatedUnit: true, startsAt: true, endsAt: true, status: true },
+          select: { patientId: true, doctorId: true, allocatedUnit: true, startsAt: true, endsAt: true, status: true },
         })
       : null;
 
     // A warning, not a rule: the clinic does double-book on purpose. Editing a note or a
-    // status on a booking that already holds its slot is not worth asking about again.
-    const holdsSlot = !!before && before.status !== "CANCELLED" && before.allocatedUnit === data.allocatedUnit
+    // status on a booking that already holds its place is not worth asking about again.
+    const held = !!before && before.status !== "CANCELLED"
       && +(before.startsAt ?? 0) === +(startsAt ?? 0) && +(before.endsAt ?? 0) === +(endsAt ?? 0);
-    if (data.allocatedUnit && startsAt && str(fd, "startTime") && data.status !== "CANCELLED" && !holdsSlot) {
-      const conflicts = await findUnitConflicts({ id, unit: data.allocatedUnit, startsAt, endsAt });
+    const unit = held && before.allocatedUnit === data.allocatedUnit ? null : data.allocatedUnit;
+    const doctorId = held && before.doctorId === data.doctorId ? null : data.doctorId;
+    // the form always sends an end; without one, the shortest booking is checked
+    const time = busyTime({ startsAt, endsAt, status: data.status }, 5);
+    if (startsAt && time && (unit || doctorId)) {
+      const conflicts = findClashes({ id, unit, doctorId, ...time }, await getBusy(toDateInput(startsAt)));
       // Only the bookings the user was shown are accepted, so one made by a colleague
       // since the warning appeared is still raised.
       const accepted = new Set((str(fd, "acceptedConflicts") ?? "").split(",").map(Number));
@@ -97,8 +102,11 @@ export async function saveAppointment(_prev: ApptFormState, fd: FormData): Promi
         return {
           conflict: {
             slot: str(fd, "slot") ?? "",
-            unit: data.allocatedUnit,
-            with: conflicts.map((c) => ({ id: c.id, name: c.name, time: `${fmtTime(c.startsAt)} – ${fmtTime(c.endsAt)}` })),
+            subject: clashSubject(conflicts, unit, conflicts.find((c) => c.sameDoctor)?.doctorName ?? null),
+            with: conflicts.map((c) => ({
+              id: c.id, name: c.name, time: `${clock12(toHhmm(c.start))} – ${clock12(toHhmm(c.end))}`,
+              where: [c.unit, c.doctorName].filter(Boolean).join(", "),
+            })),
           },
         };
       }

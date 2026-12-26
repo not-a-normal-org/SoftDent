@@ -3,7 +3,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { doctorList } from "./lookups";
 import { CLOSED_STATUSES, STATUSES, type StatusKey } from "./appointment-constants";
-import { fromDateInput, toDateInput } from "./format";
+import { toMinutes, type Busy } from "./appointment-busy";
+import { fromDateInput, toDateInput, toTimeInput } from "./format";
 import { rangeBounds, type DateRange } from "./date-range";
 import { patientSearchSql } from "./patients";
 import { sqlInstant } from "./sql";
@@ -206,35 +207,37 @@ export function getAppointment(id: number) {
 }
 
 /**
- * Other bookings holding `unit` at any point between `startsAt` and `endsAt`, earliest
- * first. Back-to-back bookings do not clash, and a cancelled one has freed the chair.
+ * How long a booking holds its unit and doctor, in minutes after clinic midnight; null when
+ * it holds nothing. Midnight is how a booking with no start time is stored, a cancelled one
+ * has freed its place, and a missing or backwards end counts as a single slot.
  */
-export async function findUnitConflicts(b: { id: number | null; unit: string; startsAt: Date; endsAt: Date | null }) {
-  const { start, end } = dayRange(b.startsAt);
-  const [sameDay, settings] = await Promise.all([
+export function busyTime(a: { startsAt: Date | null; endsAt: Date | null; status: string | null }, slotMinutes: number) {
+  const start = a.startsAt ? toMinutes(toTimeInput(a.startsAt)) : 0;
+  if (!a.startsAt || !start || a.status === "CANCELLED") return null;
+  const length = a.endsAt ? Math.round((+a.endsAt - +a.startsAt) / 60_000) : 0;
+  return { start, end: start + (length > 0 ? length : slotMinutes) };
+}
+
+/** Everything holding a unit or a doctor on one clinic day, "yyyy-MM-dd", earliest first. */
+export async function getBusy(day: string): Promise<Busy[]> {
+  const { start, end } = rangeBounds({ from: day, to: day });
+  const [rows, settings] = await Promise.all([
     prisma.appointment.findMany({
-      where: {
-        appointmentDate: { gte: start, lt: end },
-        allocatedUnit: b.unit,
-        // midnight is how a booking with no start time is stored; it holds no slot
-        startsAt: { gt: start },
-        // spelled out because `not` alone also drops null, which reads as Pending
-        OR: [{ status: null }, { status: { not: "CANCELLED" } }],
-        ...(b.id ? { id: { not: b.id } } : {}),
+      where: { appointmentDate: { gte: start, lt: end } },
+      select: {
+        id: true, startsAt: true, endsAt: true, status: true, allocatedUnit: true, guestName: true, doctorId: true,
+        patient: { select: { fullName: true } }, doctor: { select: { person: { select: { fullName: true } } } },
       },
-      select: { id: true, startsAt: true, endsAt: true, guestName: true, patient: { select: { fullName: true } } },
       orderBy: apptOrder,
     }),
     prisma.clinicSetting.findFirst({ select: { slotMinutes: true } }),
   ]);
-  const slotMs = (settings?.slotMinutes ?? 30) * 60_000;
-  // a missing end, or one not after the start, counts as a single slot
-  const endOf = (s: Date, e: Date | null) => (e && +e > +s ? +e : +s + slotMs);
-  const from = +b.startsAt, to = endOf(b.startsAt, b.endsAt);
-  return sameDay.flatMap((o) => {
-    const oStart = +o.startsAt!, oEnd = endOf(o.startsAt!, o.endsAt);
-    if (oStart >= to || oEnd <= from) return [];
-    return [{ id: o.id, name: o.patient?.fullName ?? o.guestName ?? "Unnamed", startsAt: new Date(oStart), endsAt: new Date(oEnd) }];
+  return rows.flatMap((a) => {
+    const time = busyTime(a, settings?.slotMinutes ?? 30);
+    return time ? [{
+      id: a.id, name: a.patient?.fullName ?? a.guestName ?? "Unnamed", unit: a.allocatedUnit,
+      doctorId: a.doctorId, doctorName: a.doctor?.person.fullName ?? null, ...time,
+    }] : [];
   });
 }
 
@@ -258,7 +261,7 @@ export async function getAppointmentEditorData() {
   return {
     doctors,
     units: units.map((u) => u.name),
-    schedule: { workingDays: settings?.workingDays ?? [6, 0, 1, 2, 3], slotMinutes: slot, slots: buildSlots(open, close, slot) },
+    schedule: { open, close, workingDays: settings?.workingDays ?? [6, 0, 1, 2, 3], slotMinutes: slot, slots: buildSlots(open, close, slot) },
   };
 }
 export type ApptSchedule = Awaited<ReturnType<typeof getAppointmentEditorData>>["schedule"];

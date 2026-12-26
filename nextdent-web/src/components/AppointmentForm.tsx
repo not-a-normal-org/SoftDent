@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useActionState } from "react";
+import { useEffect, useState, useActionState } from "react";
 import { saveAppointment, type ApptFormState } from "@/lib/actions/appointments";
-import { toDateInput, toTimeInput, clock12 } from "@/lib/format";
+import { toTimeInput, clock12 } from "@/lib/format";
 import { STATUSES } from "@/lib/appointment-constants";
+import { clashSubject, findClashes, toMinutes, type Busy } from "@/lib/appointment-busy";
 import PatientPicker from "@/components/PatientPicker";
 import Combo from "@/components/Combo";
 import DateInput from "@/components/DateInput";
@@ -29,13 +30,17 @@ const inputCls =
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export default function AppointmentForm({
-  appt, initialPatient, doctors, units, defaultDate, schedule,
+  appt, initialPatient, doctors, units, defaultDate, defaultUnit, defaultStart, initialBusy, schedule,
 }: {
   appt?: ApptLike;
   initialPatient?: { id: number; name: string } | null;
   doctors: { id: number; name: string }[];
   units: string[];
-  defaultDate?: string;
+  defaultDate: string;
+  defaultUnit?: string;
+  defaultStart?: string;
+  /** what already holds a unit or a doctor on the date the form opens with */
+  initialBusy: Busy[];
   schedule?: { workingDays: number[]; slotMinutes: number; slots: string[] };
 }) {
   const [state, action, pending] = useActionState(saveAppointment, initial);
@@ -44,15 +49,16 @@ export default function AppointmentForm({
   const [guest, setGuest] = useState(!!appt && !initialPatient);
   const [guestName, setGuestName] = useState(appt?.guestName ?? "");
   const [guestPhone, setGuestPhone] = useState(appt?.guestPhone ?? "");
-  const [unit, setUnit] = useState(appt?.allocatedUnit ?? units[0] ?? "");
+  const [unit, setUnit] = useState(appt ? appt.allocatedUnit ?? "" : defaultUnit ?? units[0] ?? "");
+  const [doctorId, setDoctorId] = useState(String(appt ? appt.doctorId ?? "" : doctors[0]?.id ?? ""));
   // held in state because React clears uncontrolled fields after every submit, and a
   // warning or an error brings the user back to this form
   const [note, setNote] = useState(appt?.note ?? "");
   const editing = !!appt;
 
   const slots = schedule?.slots ?? [];
-  const [date, setDate] = useState<string>(toDateInput(appt?.appointmentDate) || defaultDate || toDateInput(new Date()));
-  const [start, setStart] = useState<string>(toTimeInput(appt?.startsAt) || slots[0] || "");
+  const [date, setDate] = useState<string>(defaultDate);
+  const [start, setStart] = useState<string>(toTimeInput(appt?.startsAt) || defaultStart || slots[0] || "");
 
   const addMinutes = (hhmm: string, mins: number) => {
     const [h, m] = hhmm.split(":").map(Number);
@@ -80,9 +86,36 @@ export default function AppointmentForm({
     setEndOverride(null); // the end follows the start again
   }
 
+  // Who already holds what on the chosen day. A failed fetch only costs the hints: the
+  // save checks again.
+  const [day, setDay] = useState({ date: defaultDate, busy: initialBusy });
+  useEffect(() => {
+    if (!date || day.date === date) return;
+    const stop = new AbortController();
+    fetch(`/api/appointments/busy?date=${date}`, { signal: stop.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => { if (r) setDay({ date, busy: r.busy }); })
+      .catch(() => {});
+    return () => stop.abort();
+  }, [date, day.date]);
+  const busy = day.date === date ? day.busy : [];
+  const doctor = Number(doctorId) || null;
+  const doctorName = doctors.find((d) => d.id === doctor)?.name ?? null;
+  const clashesFor = (w: { unit?: string; start?: string; end?: string }) => findClashes({
+    id: appt?.id, unit: w.unit ?? (unit || null), doctorId: w.unit === undefined ? doctor : null,
+    start: toMinutes(w.start ?? start), end: toMinutes(w.end ?? end),
+  }, busy);
+  const now = clashesFor({});
+
   /** Slot labels in AM/PM; the submitted value stays 24-hour. */
   const asOptions = (list: string[]) => list.map((t) => ({ value: t, label: clock12(t) }));
-  const startOptions = asOptions(start && !slots.includes(start) ? [start, ...slots] : slots);
+  // each start is checked as a one-slot booking, and says what is taken then
+  const startOptions = asOptions([...new Set([start, ...slots])].filter(Boolean).sort()).map((o) => {
+    const taken = clashesFor({ start: o.value, end: addMinutes(o.value, schedule?.slotMinutes ?? 30) });
+    const what = [taken.some((c) => c.sameUnit) && unit, taken.some((c) => c.sameDoctor) && "Doctor"].filter(Boolean);
+    return what.length ? { ...o, hint: `${what.join(" and ")} busy` } : o;
+  });
+  const unitOptions = units.map((u) => ({ value: u, label: u, hint: clashesFor({ unit: u }).length ? "Busy then" : undefined }));
   // ends are the slots after the start, plus one slot beyond the last so the final
   // appointment of the day can be closed off
   const endCandidates = (() => {
@@ -96,7 +129,7 @@ export default function AppointmentForm({
   const closedDay = schedule && dow >= 0 && !schedule.workingDays.includes(dow);
 
   // the warning is about one slot; moving the booking elsewhere makes it out of date
-  const slot = [date, start, end, unit].join("|");
+  const slot = [date, start, end, unit, doctorId].join("|");
   const conflict = state.conflict?.slot === slot ? state.conflict : null;
 
   return (
@@ -151,13 +184,13 @@ export default function AppointmentForm({
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Doctor</span>
             <Combo name="doctorId"
               options={doctors.map((d) => ({ value: String(d.id), label: d.name }))}
-              defaultValue={String(appt?.doctorId ?? doctors[0]?.id ?? "")}
+              value={doctorId} onChange={setDoctorId}
               placeholder="Choose a doctor…" emptyLabel="—" aria-label="Doctor" className={inputCls} />
           </label>
 
           <label className="block">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Chair / unit</span>
-            <Combo name="allocatedUnit" options={units} value={unit} onChange={setUnit}
+            <Combo name="allocatedUnit" options={unitOptions} value={unit} onChange={setUnit}
               placeholder="Choose a chair…" emptyLabel="—" aria-label="Chair / unit" className={inputCls} />
           </label>
 
@@ -203,15 +236,21 @@ export default function AppointmentForm({
         </div>
       </section>
 
+      {!conflict && now.length > 0 && (
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+          ⚠ {clashSubject(now, unit, doctorName)} already booked at this time: {now.map((c) => c.name).join(", ")}.
+        </p>
+      )}
+
       {state.error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" role="alert">{state.error}</p>}
 
       {conflict && (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-          <p className="font-medium">⚠ {conflict.unit} is already booked at this time</p>
+          <p className="font-medium">⚠ {conflict.subject} already booked at this time</p>
           <ul className="mt-1 list-disc pl-5">
-            {conflict.with.map((c) => <li key={c.id}>{c.time}: {c.name}</li>)}
+            {conflict.with.map((c) => <li key={c.id}>{c.time}: {c.name}{c.where && ` (${c.where})`}</li>)}
           </ul>
-          <p className="mt-1">Not saved yet. Change the time or unit, or {editing ? "save" : "book"} it anyway.</p>
+          <p className="mt-1">Not saved yet. Change the time, unit or doctor, or {editing ? "save" : "book"} it anyway.</p>
         </div>
       )}
 
@@ -219,7 +258,7 @@ export default function AppointmentForm({
         <button type="submit" disabled={pending} className={`rounded-lg px-5 py-2.5 font-medium text-white shadow-sm transition disabled:opacity-60 ${conflict ? "bg-amber-700 hover:bg-amber-800" : "bg-teal-600 hover:bg-teal-700"}`}>
           {pending ? "Saving…" : conflict ? (editing ? "Save anyway" : "Book anyway") : editing ? "Save changes" : "Book appointment"}
         </button>
-        <Link href="/appointments" className="text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">Cancel</Link>
+        <Link href={date ? `/appointments?date=${date}` : "/appointments"} className="text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">Cancel</Link>
       </div>
     </form>
   );
